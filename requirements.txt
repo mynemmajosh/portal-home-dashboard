@@ -1,0 +1,6 @@
+aiohttp>=3.9
+reolink-aio>=0.11
+icalendar>=6.0
+recurring-ical-events>=3.0
+tzdata
+segno>=1.6

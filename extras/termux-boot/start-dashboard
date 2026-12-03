@@ -1,0 +1,15 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# Termux:Boot script - opens the dashboard after the Portal restarts.
+# Copy to ~/.termux/boot/start-dashboard in Termux and run: chmod +x ~/.termux/boot/start-dashboard
+# Change the address below to your dashboard server.
+DASHBOARD=http://192.168.1.10:8090
+
+termux-wake-lock
+# Wait (up to 5 minutes) until Wi-Fi is up and the dashboard server answers
+for i in $(seq 1 60); do
+  curl -s -o /dev/null -m 3 "$DASHBOARD/api/state" && break
+  sleep 5
+done
+sleep 5
+am start -a android.intent.action.VIEW -d "$DASHBOARD/" org.chromium.chrome
+termux-wake-unlock

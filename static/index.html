@@ -1,0 +1,1408 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0d10">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<title>Home Dashboard</title>
+<style>
+  :root { --bg:#0b0d10; --panel:#15181d; --text:#f3f4f6; --muted:#9aa3ad; --accent:#f5b942; --alert:#e5484d; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; background:var(--bg); color:var(--text);
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; overflow:hidden;
+    -webkit-user-select:none; user-select:none; }
+  #app { display:flex; height:100%; }
+
+  /* Photo slideshow */
+  #photos { position:relative; flex:1 1 auto; overflow:hidden; background:#000; }
+  .slide { position:absolute; inset:0; top:0; left:0; right:0; bottom:0; width:100%; height:100%;
+    object-fit:contain; opacity:0; transition:opacity 1.5s ease; }
+  .slide.show { opacity:1; }
+  .blur { position:absolute; top:-5%; left:-5%; width:110%; height:110%; object-fit:cover;
+    filter:blur(30px) brightness(.45); opacity:0; transition:opacity 1.5s ease; }
+  .blur.show { opacity:1; }
+  #overlay { position:absolute; left:0; right:0; bottom:0; padding:28px 32px;
+    background:linear-gradient(transparent, rgba(0,0,0,.75)); }
+  #clock { font-size:72px; font-weight:300; line-height:1; letter-spacing:-1px; }
+  #date { font-size:22px; color:#d5d9de; margin-top:6px; }
+  #caption { font-size:16px; color:var(--muted); margin-top:10px; }
+  #photoMsg { position:absolute; top:50%; left:0; right:0; text-align:center; color:var(--muted); font-size:20px; }
+
+  /* Cameras */
+  #cams { flex:0 0 34%; max-width:520px; display:flex; flex-direction:column; gap:10px; padding:10px;
+    background:var(--panel); overflow-y:auto; }
+  .cam { position:relative; border-radius:12px; overflow:hidden; background:#000; flex:0 0 auto; }
+  .cam img { display:block; width:100%; height:auto; min-height:120px; }
+  .cam .label { position:absolute; top:8px; left:10px; font-size:14px; padding:3px 9px;
+    background:rgba(0,0,0,.55); border-radius:999px; text-transform:capitalize; }
+  .cam .live { position:absolute; top:10px; right:10px; width:10px; height:10px; border-radius:50%; background:#3fb950; }
+  .cam.stale .live { background:var(--alert); }
+  .cam { outline:3px solid transparent; outline-offset:-3px; transition:outline-color .3s; }
+  .cam.motion { outline-color:#d29922; }
+  .cam.object { outline-color:var(--alert); }
+  .cam .what { position:absolute; bottom:8px; left:10px; font-size:14px; padding:3px 9px; border-radius:999px;
+    background:rgba(0,0,0,.65); display:none; text-transform:capitalize; }
+  .cam.motion .what, .cam.object .what { display:block; }
+  /* Live picture over the snapshot while a camera is active */
+  .cam .liveimg { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:none; }
+  .cam.streaming .liveimg { display:block; }
+  .cam .livetag { position:absolute; top:8px; right:10px; font-size:12px; font-weight:600; padding:2px 8px;
+    border-radius:999px; background:var(--alert); color:#fff; display:none; }
+  .cam.streaming .livetag { display:block; }
+  .cam.streaming .live { display:none; }
+
+  /* Full-screen camera + doorbell alert */
+  #full { position:fixed; inset:0; top:0; left:0; right:0; bottom:0; background:#000; display:none; z-index:10; }
+  #full.open { display:block; }
+  #full img, #full video { width:100%; height:100%; object-fit:contain; background:#000; }
+  #fullVideo { display:none; }
+  #liveTag { font-size:16px; font-weight:600; margin-right:14px; color:#7ee0a1; }
+  #talkBtn { position:absolute; left:50%; bottom:28px; transform:translateX(-50%); display:none;
+    font-size:24px; font-weight:600; padding:20px 44px; border-radius:999px; border:0;
+    background:rgba(255,255,255,.22); color:#fff; }
+  #talkBtn.on { display:block; }
+  #talkBtn.talking { background:var(--alert); }
+  #talkBtn.nomic { font-size:17px; padding:12px 24px; background:rgba(0,0,0,.6); color:#ccc; }
+  .ev.err .what { color:#ff8a8f; white-space:normal; }
+  #fullBanner { position:absolute; top:0; left:0; right:0; padding:18px 24px; font-size:26px; font-weight:600;
+    display:flex; justify-content:space-between; align-items:center; background:rgba(0,0,0,.55); }
+  #full.ring #fullBanner { background:var(--alert); animation:pulse 1s ease-in-out infinite alternate; }
+  @keyframes pulse { from { opacity:1; } to { opacity:.75; } }
+  #closeBtn { font-size:20px; padding:10px 22px; border-radius:999px; border:0; background:rgba(255,255,255,.2); color:#fff; }
+
+  #weather { font-size:20px; color:#d5d9de; margin-top:8px; }
+  #weather .big { font-size:26px; color:#fff; margin-right:6px; }
+
+  /* Calendar */
+  #cal { position:absolute; top:16px; left:16px; z-index:2; max-width:52%; display:none;
+    padding:12px 16px; border-radius:14px; background:rgba(0,0,0,.5); }
+  #cal.on { display:block; }
+  .ev { display:flex; gap:10px; font-size:18px; line-height:1.35; padding:3px 0; }
+  .ev .when { flex:0 0 auto; color:var(--accent); font-weight:600; min-width:96px; }
+  .ev .what { color:#f3f4f6; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ev.today .when { color:#7ee0a1; }
+
+  /* Missed visitors badge + panel */
+  #visitBadge { position:absolute; top:16px; right:16px; z-index:3; display:none; font-size:18px; font-weight:600;
+    padding:10px 18px; border-radius:999px; background:var(--alert); color:#fff; border:0; }
+  #visitBadge.on { display:block; }
+  #vpanel { position:fixed; top:0; left:0; right:0; bottom:0; z-index:9; background:rgba(8,9,11,.97);
+    display:none; flex-direction:column; padding:20px 24px; }
+  #vpanel.open { display:flex; }
+  #vhead { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+  #vhead h2 { font-size:26px; font-weight:600; }
+  .pill { font-size:18px; padding:10px 20px; border-radius:999px; border:0; margin-left:10px;
+    background:rgba(255,255,255,.15); color:#fff; }
+  .pill.danger { background:var(--alert); }
+  #vbody { flex:1; display:flex; gap:16px; min-height:0; }
+  #vlist { flex:0 0 260px; overflow-y:auto; display:flex; flex-direction:column; gap:10px; }
+  .vitem { position:relative; border-radius:10px; overflow:hidden; border:3px solid transparent; flex:0 0 auto; }
+  .vitem.sel { border-color:var(--accent); }
+  .vitem img { display:block; width:100%; height:auto; }
+  .vitem span { position:absolute; left:0; right:0; bottom:0; padding:6px 8px; font-size:15px;
+    background:linear-gradient(transparent, rgba(0,0,0,.85)); }
+  #vbig { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:0; }
+  #vbig img { max-width:100%; max-height:100%; border-radius:12px; object-fit:contain; }
+  #vempty { color:var(--muted); font-size:20px; }
+
+  /* Night mode */
+  #night { position:fixed; top:0; left:0; right:0; bottom:0; z-index:8; background:#000; display:none;
+    flex-direction:column; align-items:center; justify-content:center; color:#5d636b; }
+  #night.on { display:flex; }
+  #nClock { font-size:140px; font-weight:200; line-height:1; }
+  #nInfo { font-size:22px; margin-top:14px; }
+  #nVisit { font-size:20px; margin-top:18px; color:#8a4044; display:none; }
+
+  #soundTip { position:fixed; bottom:14px; right:14px; z-index:5; font-size:15px; padding:8px 14px; border-radius:999px;
+    background:var(--accent); color:#111; }
+  #soundTip.hidden { display:none; }
+
+  /* Guest Wi-Fi QR (for a while after the doorbell rings) */
+  #wifi { position:absolute; bottom:16px; right:16px; z-index:3; display:none; padding:12px; border-radius:14px;
+          background:rgba(0,0,0,.6); text-align:center; }
+  #wifi.on { display:block; }
+  #wifi img { display:block; width:150px; height:150px; border-radius:8px; background:#fff; }
+  #wifi .t { font-size:15px; font-weight:600; margin-top:8px; }
+  #wifi .s { font-size:13px; color:var(--muted); max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+  /* Now playing on the TVs */
+  #playing { font-size:16px; color:#cfd5dc; margin-top:6px; display:none; }
+  #playing.on { display:block; }
+  #playing div { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:60vw; }
+
+  /* TV doorbell: OK button talks through the Portal */
+  #tvHint { position:absolute; left:50%; bottom:28px; transform:translateX(-50%); display:none; font-size:22px;
+            font-weight:600; padding:14px 30px; border-radius:999px; background:rgba(0,0,0,.65); color:#fff; white-space:nowrap; }
+  #tvHint.on { display:block; }
+  #tvHint.talking { background:var(--alert); }
+
+  /* Seasonal themes (Christmas, Halloween, …) */
+  #fx { position:fixed; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:4; }
+  #themeLine { font-size:22px; font-weight:600; margin-bottom:8px; display:none; text-shadow:0 2px 6px rgba(0,0,0,.6); }
+  #themeLine.on { display:block; }
+  body.theme-christmas #themeLine { color:#ffd9d9; }
+  body.theme-christmas #clock { color:#fff4f4; text-shadow:0 0 18px rgba(255,80,80,.35); }
+  body.theme-christmas #full.ring #fullBanner { background:linear-gradient(90deg, #b3202a, #1f7a3a); }
+  body.theme-halloween #themeLine { color:#ffb35c; }
+  body.theme-halloween #clock { color:#ffcf99; text-shadow:0 0 18px rgba(255,120,0,.45); }
+  body.theme-halloween #full.ring #fullBanner { background:linear-gradient(90deg, #e8730c, #3b1c5a); }
+  body.theme-bonfire #full.ring #fullBanner, body.theme-newyear #full.ring #fullBanner { background:linear-gradient(90deg, #6b2bd9, #d9462b); }
+  body.theme-valentines #full.ring #fullBanner { background:linear-gradient(90deg, #d6336c, #8a1c4a); }
+  body.theme-valentines #themeLine { color:#ffc2d6; }
+  body.theme-easter #full.ring #fullBanner { background:linear-gradient(90deg, #4c9a2a, #d9a400); }
+  body.theme-easter #themeLine { color:#fff1b3; }
+  body.theme-birthday #themeLine { color:#ffe08a; font-size:26px; }
+  body.theme-birthday #clock { color:#fff6dc; text-shadow:0 0 18px rgba(255,190,60,.45); }
+  body.theme-birthday #full.ring #fullBanner { background:linear-gradient(90deg, #e0389b, #f0a020, #2fa8e0); }
+  body.theme-mayfourth #themeLine { color:#9fd3ff; text-shadow:0 0 12px rgba(80,170,255,.8); }
+  body.theme-mayfourth #clock { color:#e8f4ff; text-shadow:0 0 18px rgba(80,170,255,.5); }
+  body.theme-mayfourth #full.ring #fullBanner { background:linear-gradient(90deg, #0a1633, #1b4f9c 50%, #7a1020); }
+
+  @media (max-aspect-ratio: 1/1) {  /* Portal turned portrait */
+    #app { flex-direction:column; }
+    #cams { flex:0 0 auto; max-width:none; flex-direction:row; overflow-x:auto; }
+    .cam { width:300px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="photos">
+    <img class="blur" id="b0" alt=""><img class="blur" id="b1" alt="">
+    <img class="slide" id="s0" alt=""><img class="slide" id="s1" alt="">
+    <div id="photoMsg">Loading photos…</div>
+    <div id="cal"></div>
+    <button id="visitBadge"></button>
+    <div id="wifi"><img id="wifiQr" alt="Guest Wi-Fi QR code"><div class="t">📶 Guest Wi-Fi</div><div class="s" id="wifiName"></div></div>
+    <div id="overlay">
+      <div id="themeLine"></div>
+      <div id="clock">--:--</div>
+      <div id="date"></div>
+      <div id="weather"></div>
+      <div id="playing"></div>
+      <div id="caption"></div>
+    </div>
+  </div>
+  <div id="cams"></div>
+</div>
+
+<div id="full">
+  <img id="fullImg" alt="">
+  <video id="fullVideo" autoplay playsinline></video>
+  <div id="fullBanner"><span id="fullTitle"></span>
+    <span><span id="liveTag"></span><button id="closeBtn">Close</button></span>
+  </div>
+  <button id="talkBtn"></button>
+  <div id="tvHint"></div>
+</div>
+<div id="vpanel">
+  <div id="vhead">
+    <h2>Visitors</h2>
+    <div><button class="pill danger" id="vclear">Clear all</button><button class="pill" id="vclose">Close</button></div>
+  </div>
+  <div id="vbody">
+    <div id="vlist"></div>
+    <div id="vbig"><img id="vbigImg" alt=""><div id="vempty">No visitors</div></div>
+  </div>
+</div>
+<div id="night">
+  <div id="nClock">--:--</div>
+  <div id="nInfo"></div>
+  <div id="nVisit"></div>
+</div>
+<div id="soundTip">Tap anywhere for full screen and doorbell sound</div>
+<canvas id="fx"></canvas>
+
+<script>
+(function () {
+  "use strict";
+  var CFG = null;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function getJSON(url, cb) {
+    var x = new XMLHttpRequest();
+    x.open("GET", url, true);
+    x.timeout = 15000;
+    x.onload = function () {
+      if (x.status === 200) { try { cb(null, JSON.parse(x.responseText)); } catch (e) { cb(e); } }
+      else cb(new Error("HTTP " + x.status));
+    };
+    x.onerror = x.ontimeout = function () { cb(new Error("network")); };
+    x.send();
+  }
+
+  function postJSON(url, cb) {
+    var x = new XMLHttpRequest();
+    x.open("POST", url, true);
+    x.onload = function () { cb && cb(); };
+    x.onerror = function () { cb && cb(); };
+    x.send();
+  }
+
+  /* ---------- Clock + night mode ---------- */
+  var wakeUntil = 0;
+  function toMinutes(s) {
+    var m = /^(\d{1,2}):(\d{2})$/.exec(s || "");
+    return m ? (+m[1]) * 60 + (+m[2]) : -1;
+  }
+  function isNight(d) {
+    if (!CFG) return false;
+    var a = toMinutes(CFG.night_start), b = toMinutes(CFG.night_end);
+    if (a < 0 || b < 0 || a === b) return false;
+    var now = d.getHours() * 60 + d.getMinutes();
+    return a < b ? (now >= a && now < b) : (now >= a || now < b);   // handles 23:00 -> 07:00
+  }
+  function nightActive() { return isNight(new Date()) && Date.now() > wakeUntil; }
+
+  function tick() {
+    var d = new Date();
+    var h = d.getHours(), m = d.getMinutes();
+    var t = h + ":" + (m < 10 ? "0" : "") + m;
+    $("clock").textContent = t;
+    $("nClock").textContent = t;
+    $("date").textContent = d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+    $("night").className = nightActive() ? "on" : "";
+    if (CFG && d.getDate() !== themeDay) applyTheme();   // themes change at midnight
+  }
+  tick(); setInterval(tick, 5000);
+  // Tap the night screen to show the dashboard for 2 minutes
+  $("night").onclick = function () { wakeUntil = Date.now() + 120000; tick(); };
+
+  /* ---------- Weather ---------- */
+  function weatherIcon(code, day) {
+    if (code === 0) return day ? "☀️" : "🌙";
+    if (code <= 2) return day ? "🌤️" : "☁️";
+    if (code === 3) return "☁️";
+    if (code === 45 || code === 48) return "🌫️";
+    if (code >= 51 && code <= 57) return "🌦️";
+    if (code >= 61 && code <= 67) return "🌧️";
+    if (code >= 71 && code <= 77) return "🌨️";
+    if (code >= 80 && code <= 82) return "🌦️";
+    if (code === 85 || code === 86) return "🌨️";
+    if (code >= 95) return "⛈️";
+    return "";
+  }
+  function loadWeather() {
+    getJSON("/api/weather", function (err, w) {
+      if (err || !w.enabled) { $("weather").textContent = ""; $("nInfo").textContent = ""; return; }
+      var icon = weatherIcon(w.code, w.is_day);
+      $("weather").innerHTML = '<span class="big">' + icon + " " + w.temp + "°</span>" +
+        "High " + w.high + "° · Low " + w.low + "°" + (w.rain != null ? " · " + w.rain + "% rain" : "");
+      $("nInfo").textContent = icon + " " + w.temp + "°";
+      var snow = (w.code >= 71 && w.code <= 77) || w.code === 85 || w.code === 86;   // WMO snow codes
+      if (snow !== snowingNow) { snowingNow = snow; applyTheme(); }
+    });
+  }
+
+  /* ---------- Calendar ---------- */
+  function dayLabel(dateStr, todayStr) {
+    var p = dateStr.split("-"), t = todayStr.split("-");
+    var d = new Date(+p[0], +p[1] - 1, +p[2]), today = new Date(+t[0], +t[1] - 1, +t[2]);
+    var diff = Math.round((d - today) / 86400000);
+    if (diff <= 0) return "Today";
+    if (diff === 1) return "Tomorrow";
+    return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric" });
+  }
+  function loadCalendar() {
+    getJSON("/api/calendar", function (err, c) {
+      var box = $("cal");
+      if (err || !c.enabled || (!c.events.length && !c.bins_error)) { box.className = ""; return; }
+      box.innerHTML = "";
+      c.events.slice(0, 5).forEach(function (ev) {
+        var label = dayLabel(ev.date, c.today);
+        var row = document.createElement("div");
+        row.className = label === "Today" ? "ev today" : "ev";
+        var when = document.createElement("span");
+        when.className = "when";
+        when.textContent = label + (ev.time ? " " + ev.time : "");
+        var what = document.createElement("span");
+        what.className = "what";
+        what.textContent = ev.title;
+        row.appendChild(when); row.appendChild(what);
+        box.appendChild(row);
+      });
+      if (c.bins_error) {
+        var er = document.createElement("div");
+        er.className = "ev err";
+        er.innerHTML = '<span class="when">⚠️ Bins</span><span class="what"></span>';
+        er.lastChild.textContent = c.bins_error;
+        box.appendChild(er);
+      }
+      box.className = "on";
+    });
+  }
+
+  /* ---------- Missed visitors ---------- */
+  var visitors = [];
+  function visitTime(t) {
+    var d = new Date(t * 1000), now = new Date();
+    var hm = d.getHours() + ":" + (d.getMinutes() < 10 ? "0" : "") + d.getMinutes();
+    if (d.toDateString() === now.toDateString()) return "Today " + hm;
+    var y = new Date(now.getTime() - 86400000);
+    if (d.toDateString() === y.toDateString()) return "Yesterday " + hm;
+    return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }) + " " + hm;
+  }
+  function loadVisitors() {
+    getJSON("/api/visitors", function (err, list) {
+      if (err) return;
+      visitors = list;
+      var n = list.length;
+      var label = "📷 " + n + (n === 1 ? " visitor" : " visitors");
+      $("visitBadge").textContent = label;
+      $("visitBadge").className = n ? "on" : "";
+      $("nVisit").textContent = label;
+      $("nVisit").style.display = n ? "block" : "none";
+      if ($("vpanel").className === "open") renderVisitors();
+    });
+  }
+  function showVisitor(i) {
+    var items = $("vlist").children;
+    for (var k = 0; k < items.length; k++) items[k].className = k === i ? "vitem sel" : "vitem";
+    $("vbigImg").src = "/api/visitor/" + visitors[i].id + ".jpg";
+    $("vbigImg").style.display = "";
+  }
+  function renderVisitors() {
+    var box = $("vlist");
+    box.innerHTML = "";
+    $("vempty").style.display = visitors.length ? "none" : "";
+    $("vbigImg").style.display = "none";
+    visitors.forEach(function (v, i) {
+      var el = document.createElement("div");
+      el.className = "vitem";
+      el.innerHTML = '<img alt=""><span></span>';
+      el.firstChild.src = "/api/visitor/" + v.id + ".jpg";
+      el.lastChild.textContent = visitTime(v.time);
+      el.onclick = function () { showVisitor(i); };
+      box.appendChild(el);
+    });
+    if (visitors.length) showVisitor(0);
+  }
+  $("visitBadge").onclick = function (e) { e.stopPropagation(); $("vpanel").className = "open"; renderVisitors(); };
+  $("nVisit").onclick = function (e) { e.stopPropagation(); wakeUntil = Date.now() + 120000; tick(); $("vpanel").className = "open"; renderVisitors(); };
+  $("vclose").onclick = function () { $("vpanel").className = ""; };
+  $("vclear").onclick = function () {
+    postJSON("/api/visitors/clear", function () { $("vpanel").className = ""; loadVisitors(); });
+  };
+
+  /* ---------- Photos (Immich) ---------- */
+  var queue = [], cur = 0;
+  function loadBatch(cb) {
+    var q = THEME ? "?theme=" + THEME.name + (THEME.names ? "&names=" + encodeURIComponent(THEME.names.join(",")) : "") : "";
+    getJSON("/api/photos" + q, function (err, list) {
+      if (err || !list.length) {
+        $("photoMsg").textContent = err ? "Can't reach Immich – retrying…" : "No photos found";
+        setTimeout(function () { loadBatch(cb); }, 30000);
+        return;
+      }
+      queue = list; cb();
+    });
+  }
+  function caption(p) {
+    var parts = [];
+    if (p.date) {
+      var d = new Date(p.date);
+      if (!isNaN(d)) parts.push(d.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }));
+    }
+    if (p.place) parts.push(p.place);
+    return parts.join("  ·  ");
+  }
+  function nextPhoto() {
+    if (!queue.length) { loadBatch(nextPhoto); return; }
+    var p = queue.shift();
+    var nxt = 1 - cur;
+    var img = new Image();
+    img.onload = function () {
+      $("s" + nxt).src = img.src; $("b" + nxt).src = img.src;
+      $("s" + nxt).className = "slide show"; $("b" + nxt).className = "blur show";
+      $("s" + cur).className = "slide"; $("b" + cur).className = "blur";
+      $("caption").textContent = caption(p);
+      $("photoMsg").style.display = "none";
+      cur = nxt;
+      setTimeout(nextPhoto, CFG.slide_seconds * 1000);
+    };
+    img.onerror = function () { setTimeout(nextPhoto, 1000); };
+    img.src = "/api/photo/" + (p.a || 0) + "/" + p.id;
+  }
+
+  /* ---------- Cameras (Frigate) ---------- */
+  var camImgs = {};
+  function buildCams() {
+    var box = $("cams");
+    CFG.cameras.forEach(function (name) {
+      var wrap = document.createElement("div");
+      wrap.className = "cam";
+      var img = document.createElement("img");
+      var label = document.createElement("div");
+      label.className = "label"; label.textContent = name.replace(/_/g, " ");
+      var live = document.createElement("div"); live.className = "live";
+      var what = document.createElement("div"); what.className = "what";
+      var liveImg = document.createElement("img"); liveImg.className = "liveimg";
+      var liveTag = document.createElement("div"); liveTag.className = "livetag"; liveTag.textContent = "● LIVE";
+      wrap.appendChild(img); wrap.appendChild(liveImg); wrap.appendChild(label); wrap.appendChild(live);
+      wrap.appendChild(liveTag); wrap.appendChild(what);
+      wrap.onclick = function () { openFull(name, false); };
+      box.appendChild(wrap);
+      camImgs[name] = { img: img, wrap: wrap, what: what, busy: false, stale: false, act: "",
+                        liveImg: liveImg, streaming: false, liveFailedUntil: 0 };
+      liveImg.onerror = function () {
+        var c = camImgs[name];
+        if (!c.streaming) return;
+        stopTileLive(name);
+        c.liveFailedUntil = Date.now() + 2 * 60 * 1000;   // back to snapshots for a bit
+      };
+    });
+  }
+  function camClass(c) {
+    return "cam" + (c.stale ? " stale" : "") + (c.act ? " " + c.act : "") + (c.streaming ? " streaming" : "");
+  }
+
+  /* ---------- Live tiles: cameras that see a person play live (5 fps) ---------- */
+  function startTileLive(name) {
+    var c = camImgs[name];
+    if (c.streaming || Date.now() < c.liveFailedUntil) return;
+    c.streaming = true;
+    c.liveImg.src = "/api/camera/" + encodeURIComponent(name) + "/live?h=360&t=" + Date.now();
+    c.wrap.className = camClass(c);
+  }
+  function stopTileLive(name) {
+    var c = camImgs[name];
+    if (!c.streaming) return;
+    c.streaming = false;
+    c.liveImg.removeAttribute("src");   // closes the stream
+    c.liveImg.src = "data:,";
+    c.wrap.className = camClass(c);
+  }
+  function updateLiveTiles(order, rank) {
+    var want = {};
+    if (CFG.live_on_activity !== false && !fullCam && !nightActive() && document.visibilityState !== "hidden") {
+      var n = 0, max = CFG.max_live_tiles || 3;
+      order.forEach(function (name) {
+        if (n < max && rank[name].r >= 1 && rank[name].r !== 2) { want[name] = true; n++; }  // people, not plain motion
+      });
+    }
+    CFG.cameras.forEach(function (name) {
+      if (want[name]) startTileLive(name); else stopTileLive(name);
+    });
+  }
+
+  /* Cameras with moving people/cars, then motion, then recent activity go to the top */
+  var ICONS = { person: "🚶", car: "🚗", dog: "🐕", cat: "🐈", bicycle: "🚲", motorcycle: "🏍️" };
+  var camOrder = [];
+  function loadActivity() {
+    getJSON("/api/activity", function (err, data) {
+      if (err || !data) return;
+      var acts = data.cameras || {}, now = data.now;
+      var rank = {};
+      var labels = CFG.sort_labels || ["person"], useMotion = CFG.sort_on_motion === true;
+      CFG.cameras.forEach(function (name, i) {
+        var a = acts[name] || { motion: false, objects: [], last: 0, seen: {} };
+        var c = camImgs[name];
+        // Only the objects you chose (normally just people) count
+        var found = a.objects.filter(function (o) { return labels.indexOf(o) >= 0; });
+        var last = 0;
+        labels.forEach(function (l) { last = Math.max(last, (a.seen || {})[l] || 0); });
+        if (useMotion) last = Math.max(last, a.last || 0);
+        var r = 0;
+        if (found.length) {
+          r = 3; c.act = "object";
+          c.what.textContent = found.map(function (o) { return (ICONS[o] || "•") + " " + o; }).join("  ");
+        } else if (useMotion && a.motion) {
+          r = 2; c.act = "motion"; c.what.textContent = "Motion";
+        } else {
+          if (last && now - last < 60) r = 1;   // stays near the top for a minute afterwards
+          c.act = "";
+        }
+        c.wrap.className = camClass(c);
+        rank[name] = { r: r, last: last, i: i };
+      });
+      var order = CFG.cameras.slice().sort(function (x, y) {
+        var a = rank[x], b = rank[y];
+        if (a.r !== b.r) return b.r - a.r;
+        if (a.r === 1 && a.last !== b.last) return b.last - a.last;   // most recent first
+        return a.i - b.i;                                                // otherwise keep your order
+      });
+      updateLiveTiles(order, rank);
+      if (order.join("|") === camOrder.join("|")) return;
+      var topChanged = order[0] !== camOrder[0];
+      camOrder = order;
+      var box = $("cams");
+      order.forEach(function (name) { box.appendChild(camImgs[name].wrap); });
+      if (topChanged) { box.scrollTop = 0; box.scrollLeft = 0; }
+    });
+  }
+  function refreshCam(name, img, h, done) {
+    var tmp = new Image();
+    tmp.onload = function () { img.src = tmp.src; done(true); };
+    tmp.onerror = function () { done(false); };
+    tmp.src = "/api/camera/" + encodeURIComponent(name) + ".jpg?h=" + h + "&t=" + Date.now();
+  }
+  function refreshAll() {
+    if (fullCam || nightActive()) return;   // pause small tiles while full screen or night screen is up
+    CFG.cameras.forEach(function (name) {
+      var c = camImgs[name];
+      if (c.busy || c.streaming) return;   // live tiles don't need snapshots
+      c.busy = true;
+      refreshCam(name, c.img, 360, function (ok) {
+        c.busy = false;
+        c.stale = !ok;
+        c.wrap.className = camClass(c);
+      });
+    });
+  }
+
+  /* ---------- Live doorbell: video + listen + talk (WebRTC through Frigate) ---------- */
+  var live = { pc: null, mic: null, talking: false, video: false };
+
+  function setTalkBtn() {
+    var b = $("talkBtn");
+    if (!live.pc || TV) { b.className = ""; return; }   // the TV app is listen-only
+    if (!live.mic) {
+      b.className = "on nomic";
+      b.textContent = window.isSecureContext ? "🎤 Microphone not allowed" : "🎤 Talking needs the Portal set up (see README)";
+      return;
+    }
+    b.className = live.talking ? "on talking" : "on";
+    b.textContent = live.talking ? "🔴 Talking… tap to stop" : "🎤 Tap to talk";
+  }
+  function waitIce(pc) {
+    return new Promise(function (res) {
+      if (pc.iceGatheringState === "complete") return res();
+      var t = setTimeout(res, 1500);
+      pc.addEventListener("icegatheringstatechange", function () {
+        if (pc.iceGatheringState === "complete") { clearTimeout(t); res(); }
+      });
+    });
+  }
+  function stopLive() {
+    if (live.pc) { try { live.pc.close(); } catch (e) {} }
+    if (live.mic) live.mic.getTracks().forEach(function (t) { t.stop(); });
+    live.pc = null; live.mic = null; live.talking = false; live.video = false;
+    var v = $("fullVideo"); v.srcObject = null; v.style.display = "none";
+    $("fullImg").style.display = "";
+    $("liveTag").textContent = "";
+    setTalkBtn();
+  }
+  function startLive(retried) {
+    stopLive();
+    if (!window.RTCPeerConnection || !window.fetch) return;
+    var pc = new RTCPeerConnection();
+    live.pc = pc;
+    var cancelled = function () { if (live.pc !== pc) throw new Error("cancelled"); };
+    pc.addTransceiver("video", { direction: "recvonly" });
+    pc.ontrack = function (e) {
+      if (live.pc !== pc) return;
+      var v = $("fullVideo");
+      if (v.srcObject !== e.streams[0]) v.srcObject = e.streams[0];
+      if (e.track.kind === "video") {
+        live.video = true;
+        v.style.display = "block"; $("fullImg").style.display = "none";
+        $("liveTag").textContent = "● LIVE";
+      }
+      var p = v.play(); if (p && p.catch) p.catch(function () {});
+    };
+    pc.onconnectionstatechange = function () {
+      if (live.pc === pc && pc.connectionState === "failed") stopLive();   // falls back to snapshots
+    };
+    var micReady = (!TV && navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+      ? navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
+          .catch(function () { return null; })
+      : Promise.resolve(null);
+    micReady.then(function (stream) {
+      if (live.pc !== pc) { if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); cancelled(); }
+      if (stream) {
+        live.mic = stream;
+        var track = stream.getAudioTracks()[0];
+        track.enabled = false;                       // muted until "Tap to talk"
+        pc.addTransceiver(track, { direction: "sendrecv" });
+        applyRemoteTalk();                           // someone pressed OK on a TV while this was starting
+      } else {
+        pc.addTransceiver("audio", { direction: "recvonly" });   // listen only
+      }
+      setTalkBtn();
+      return pc.createOffer();
+    }).then(function (offer) {
+        cancelled();
+        return pc.setLocalDescription(offer);
+      })
+      .then(function () { cancelled(); return waitIce(pc); })
+      .then(function () {
+        cancelled();
+        return fetch("/api/doorbell/webrtc", { method: "POST", body: pc.localDescription.sdp });
+      })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+      .then(function (sdp) { cancelled(); return pc.setRemoteDescription({ type: "answer", sdp: sdp }); })
+      .catch(function (e) {
+        if (live.pc !== pc) return;
+        console.log("Live view failed:", e);
+        stopLive();
+        // Several screens opening the doorbell at the same moment can trip the first try: try once more
+        var cam = fullCam;
+        if (!retried && cam === CFG.doorbell_camera) {
+          setTimeout(function () { if (fullCam === cam && !live.pc) startLive(true); }, 2000);
+        }
+      });
+  }
+  $("talkBtn").onclick = function (e) {
+    e.stopPropagation();
+    clearTimeout(closeTimer);                        // someone's using it: don't auto-close
+    if (!live.mic) return;
+    live.talking = !live.talking;
+    live.mic.getAudioTracks().forEach(function (t) { t.enabled = live.talking; });
+    setTalkBtn();
+  };
+
+  /* ---------- Google TV app (?tv=1, and ?tv=1&doorbell=1 for its doorbell pop-up) ---------- */
+  var TV = /[?&]tv=1\b/.test(location.search);
+  var TV_DOORBELL = TV && /[?&]doorbell=1\b/.test(location.search);
+
+  /* ---------- Talk from the TV: OK on the remote turns the Portal's microphone on ---------- */
+  var CAN_TALK_HERE = !TV && window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
+  var talk = { lastId: null, on: false, openedByTv: false };
+  function applyRemoteTalk() {
+    if (!talk.on || !live.mic) return;
+    live.talking = true;
+    live.mic.getAudioTracks().forEach(function (t) { t.enabled = true; });
+    clearTimeout(closeTimer);                        // keep the call open while talking
+    setTalkBtn();
+  }
+  function onTalkState(t) {
+    if (!t) return;
+    if (talk.lastId === null) { talk.lastId = t.id; talk.on = t.on; showTvHint(); return; }   // just loaded
+    if (t.id === talk.lastId) return;
+    talk.lastId = t.id; talk.on = t.on;
+    showTvHint();
+    if (TV && !t.on && fullCam) {                  // talking finished: the TV pop-up goes back as usual
+      clearTimeout(closeTimer);
+      closeTimer = setTimeout(function () { closeFull(); }, CFG.alert_seconds * 1000);
+    }
+    if (!CAN_TALK_HERE || !CFG.doorbell_camera) return;
+    if (t.on) {
+      if (fullCam !== CFG.doorbell_camera) { openFull(CFG.doorbell_camera, false); talk.openedByTv = true; }
+      $("fullTitle").textContent = "🎤  Talking from the TV";
+      applyRemoteTalk();
+    } else {
+      if (live.mic) { live.talking = false; live.mic.getAudioTracks().forEach(function (tr) { tr.enabled = false; }); setTalkBtn(); }
+      if (talk.openedByTv) { talk.openedByTv = false; closeFull(); }
+      else if (fullCam) {                          // call came from a ring: go back to the dashboard as usual
+        clearTimeout(closeTimer);
+        closeTimer = setTimeout(function () { if (!live.talking) closeFull(); }, CFG.alert_seconds * 1000);
+      }
+    }
+  }
+  function showTvHint() {
+    var h = $("tvHint");
+    if (!TV || fullCam !== (CFG && CFG.doorbell_camera)) { h.className = ""; return; }
+    h.textContent = talk.on ? "🎤 Portal mic is ON – speak at the Portal · OK to stop"
+                            : "Press OK to talk through the Portal";
+    h.className = talk.on ? "on talking" : "on";
+  }
+  var lastOk = 0;
+  document.addEventListener("keydown", function (e) {
+    if (!TV || !CFG || fullCam !== CFG.doorbell_camera) return;
+    if (e.key === "Enter" || e.keyCode === 13 || e.keyCode === 23) {      // OK / centre button on the remote
+      e.preventDefault();
+      // One press on the Chromecast remote can arrive twice (OK + Enter), and holding it repeats:
+      // count it once per press, or it switches the mic on and straight back off
+      if (e.repeat || Date.now() - lastOk < 1200) return;
+      lastOk = Date.now();
+      clearTimeout(closeTimer);                      // someone's answering: keep the pop-up up
+      var want = !talk.on;
+      talk.on = want; showTvHint();                  // show it straight away; the server confirms
+      fetch("/api/doorbell/talk", { method: "POST", headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ on: want }) }).catch(function () {});
+    }
+  });
+
+  /* ---------- Full screen view ---------- */
+  var fullCam = null, fullTimer = null, closeTimer = null;
+  function openFull(name, ringing) {
+    var wasOpen = fullCam;
+    fullCam = name;
+    $("full").className = ringing ? "open ring" : "open";
+    $("fullTitle").textContent = ringing ? ((THEME && THEME.door) || "🔔  Someone is at the door")
+                                         : name.replace(/_/g, " ");
+    clearTimeout(closeTimer);
+    if (ringing) closeTimer = setTimeout(function () { if (!live.talking) closeFull(); }, CFG.alert_seconds * 1000);
+    if (name === CFG.doorbell_camera && !(wasOpen === name && live.pc)) startLive();
+    showTvHint();
+    if (fullTimer) return;
+    (function loop() {
+      if (!fullCam) { fullTimer = null; return; }
+      if (live.video) { fullTimer = setTimeout(loop, 1000); return; }   // live video showing
+      refreshCam(fullCam, $("fullImg"), 1080, function () { fullTimer = setTimeout(loop, 500); });
+    })();
+    fullTimer = true;
+  }
+  function closeFull() {
+    fullCam = null; clearTimeout(closeTimer);
+    stopLive();
+    $("full").className = "";
+    showTvHint();
+    // Google TV app: a doorbell pop-up shown over another app closes itself when the call ends
+    if (TV_DOORBELL && window.TVApp) { try { window.TVApp.close(); } catch (e) {} }
+  }
+  $("closeBtn").onclick = function (e) { e.stopPropagation(); closeFull(); };
+  // Tapping the picture closes snapshot views, but not a live doorbell call
+  $("full").onclick = function () { if (!live.pc) closeFull(); };
+
+  /* ---------- Doorbell chime (generated, no sound file needed) ---------- */
+  var audio = null;
+  function unlockAudio() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!audio && AC) audio = new AC();
+      if (audio && audio.state === "suspended") audio.resume();
+      $("soundTip").className = "hidden";
+    } catch (e) {}
+    goFullscreen();
+  }
+
+  /* ---------- Full screen (hides the browser's address bar) ---------- */
+  function goFullscreen() {
+    var d = document, el = d.documentElement;
+    if (d.fullscreenElement || d.webkitFullscreenElement) return;
+    try {
+      var req = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (req) {
+        var p = req.call(el);
+        if (p && p.catch) p.catch(function () {});
+      }
+    } catch (e) {}
+  }
+  document.addEventListener("click", unlockAudio, true);
+  document.addEventListener("touchstart", unlockAudio, true);
+
+  function tone(freq, start, len, type, vol) {
+    var o = audio.createOscillator(), g = audio.createGain();
+    o.type = type || "sine"; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.exponentialRampToValueAtTime(vol || 0.6, start + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + len);
+    o.connect(g); g.connect(audio.destination);
+    o.start(start); o.stop(start + len);
+  }
+  function chime() {
+    if (!audio) return;
+    var t = audio.currentTime;
+    if (THEME && THEME.chime) { THEME.chime(t); return; }
+    for (var i = 0; i < 2; i++) {               // ding-dong, twice
+      tone(659, t + i * 2.2, 1.4);              // E5
+      tone(523, t + i * 2.2 + 0.7, 1.8);        // C5
+    }
+  }
+
+  /* ---------- Guest Wi-Fi QR: shown for a while after the doorbell rings ---------- */
+  var wifi = { info: null, shownFor: -1 };
+  function updateWifi(s) {
+    var box = $("wifi");
+    if (!s.guest_wifi || TV_DOORBELL) { box.className = ""; return; }
+    if (!wifi.info) {
+      wifi.info = {};
+      getJSON("/api/guest-wifi", function (err, info) { wifi.info = err ? null : info; });
+      return;
+    }
+    var mins = wifi.info.minutes || 60;
+    var show = s.ring_time > 0 && s.now - s.ring_time < mins * 60;
+    if (show && wifi.shownFor !== s.ring_id) {          // fresh QR for each ring (picks up Wi-Fi changes)
+      wifi.shownFor = s.ring_id;
+      $("wifiQr").src = "/api/guest-wifi.svg?r=" + s.ring_id + "&t=" + Date.now();
+      $("wifiName").textContent = wifi.info.ssid || "";
+    }
+    box.className = show ? "on" : "";
+  }
+
+  /* ---------- Now playing on the Google TVs (sent by the TV app) ---------- */
+  function loadPlaying() {
+    getJSON("/api/nowplaying", function (err, list) {
+      var box = $("playing");
+      if (err || !list || !list.length) { box.className = ""; box.innerHTML = ""; return; }
+      box.innerHTML = "";
+      list.slice(0, 2).forEach(function (p) {
+        var what = [p.title, p.artist].filter(Boolean).join(" – ") || "Playing";
+        var line = document.createElement("div");
+        line.textContent = "▶ " + p.device + ": " + (p.app ? p.app + " · " : "") + what;
+        box.appendChild(line);
+      });
+      box.className = "on";
+    });
+  }
+
+  /* ---------- Doorbell polling ---------- */
+  var lastRing = null;
+  function pollRing() {
+    getJSON("/api/state", function (err, s) {
+      if (!err) {
+        // A real ring is recent; after a server restart the count resets with no recent ring, so ignore that
+        var fresh = (s.now === undefined) || (s.ring_time > 0 && s.now - s.ring_time < 30);
+        if (lastRing !== null && s.ring_id !== lastRing && fresh) {
+          chime();
+          if (CFG.doorbell_camera) openFull(CFG.doorbell_camera, true);
+          setTimeout(loadVisitors, 4000);   // snapshot is saved ~1.5s after the press
+        }
+        lastRing = s.ring_id;
+        onTalkState(s.talk);
+        updateWifi(s);
+      }
+      setTimeout(pollRing, 1500);
+    });
+  }
+
+  /* ---------- Keep the screen on (Screen Wake Lock) ----------
+     Needs a secure page; on the Portal the browser setting in docs/portal-setup.md makes it one. */
+  var wakeLock = null;
+  function keepAwake() {
+    if (wakeLock || !navigator.wakeLock || document.visibilityState !== "visible") return;
+    navigator.wakeLock.request("screen").then(function (lock) {
+      wakeLock = lock;
+      lock.addEventListener("release", function () { wakeLock = null; });
+    }).catch(function () {});
+  }
+  document.addEventListener("visibilitychange", keepAwake);
+  document.addEventListener("click", keepAwake, true);
+  keepAwake();
+  setInterval(keepAwake, 60 * 1000);
+
+  /* ---------- Seasonal themes ----------
+     Christmas runs all of December; the others are just the day.
+     config.json "dashboard": { "theme": "auto" | "off" | "christmas" | "halloween" | … }
+     Preview one any time by adding ?theme=halloween to the address. */
+  var THEME = null, themeDay = -1, snowingNow = false;
+
+  function easterSunday(y) {           // Gregorian computus
+    var a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4,
+        f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30,
+        i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7,
+        m = Math.floor((a + 11 * h + 22 * l) / 451), mo = Math.floor((h + l - 7 * m + 114) / 31),
+        da = ((h + l - 7 * m + 114) % 31) + 1;
+    return new Date(y, mo - 1, da);
+  }
+  function sameDay(a, b) { return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
+
+  // Doorbell tunes (note frequencies in Hz)
+  function jingleBells(t) {            // "Jingle bells, jingle bells, jingle all the way"
+    var E = 659, G = 784, C = 523, D = 587, s = 0.22, n = [E,E,E,0,E,E,E,0,E,G,C,D,E];
+    var len = [1,1,2,0,1,1,2,0,1,1,1.5,0.5,3];
+    for (var i = 0, at = t; i < n.length; i++) {
+      if (n[i]) { tone(n[i], at, s * len[i] + 0.25, "triangle", 0.5); tone(n[i] * 2, at, 0.12, "sine", 0.15); }
+      at += s * (len[i] || 1);
+    }
+  }
+  function spookyTune(t) {             // low, creepy organ run
+    var n = [440, 392, 440, 0, 392, 349, 330, 294, 277, 294], s = 0.26;
+    for (var i = 0; i < n.length; i++) {
+      if (!n[i]) continue;
+      tone(n[i] / 2, t + i * s, s * (i === n.length - 1 ? 6 : 1.4), "sawtooth", 0.18);
+      tone(n[i], t + i * s, s * (i === n.length - 1 ? 6 : 1.4), "triangle", 0.25);
+    }
+  }
+  function sparkleTune(t) {            // bright rising arpeggio
+    [523, 659, 784, 1047, 1319].forEach(function (f, i) { tone(f, t + i * 0.12, 0.9, "triangle", 0.4); });
+    [523, 659, 784, 1047, 1319].forEach(function (f, i) { tone(f, t + 1.4 + i * 0.12, 0.9, "triangle", 0.4); });
+  }
+
+  function saberSound(t) {             // lightsaber ignition swoosh + hum (made up, no film music)
+    function sweep(at, f1, f2, len, type, vol) {
+      var o = audio.createOscillator(), g = audio.createGain();
+      o.type = type; o.frequency.setValueAtTime(f1, at); o.frequency.exponentialRampToValueAtTime(f2, at + len);
+      g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+      o.connect(g); g.connect(audio.destination); o.start(at); o.stop(at + len);
+    }
+    for (var i = 0; i < 2; i++) {
+      var at = t + i * 2.4;
+      sweep(at, 140, 520, 0.35, "sawtooth", 0.12);        // ignite
+      sweep(at + 0.3, 95, 90, 1.4, "sawtooth", 0.10);     // hum
+      sweep(at + 0.3, 190, 180, 1.4, "sine", 0.12);
+      sweep(at + 1.1, 420, 160, 0.4, "triangle", 0.25);   // swoosh
+    }
+  }
+
+  function flipTune(t) {               // "boing" pan flips, then a little ta-da
+    [0, 0.5, 1.0].forEach(function (s) {
+      var o = audio.createOscillator(), g = audio.createGain();
+      o.type = "sine"; o.frequency.setValueAtTime(220, t + s); o.frequency.exponentialRampToValueAtTime(880, t + s + 0.25);
+      g.gain.setValueAtTime(0.0001, t + s); g.gain.exponentialRampToValueAtTime(0.4, t + s + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + s + 0.35);
+      o.connect(g); g.connect(audio.destination); o.start(t + s); o.stop(t + s + 0.4);
+    });
+    [523, 659, 784].forEach(function (f) { tone(f, t + 1.6, 1.2, "triangle", 0.35); });
+  }
+  function jigTune(t) {                // a bouncy made-up jig in 6/8
+    var n = [587, 659, 740, 784, 740, 659, 587, 494, 587, 659, 587, 494, 440, 587], s = 0.15;
+    n.forEach(function (f, i) { tone(f, t + i * s, s * (i === n.length - 1 ? 5 : 1.3), "triangle", 0.4); });
+  }
+  function shantyTune(t) {             // a made-up sea-shanty "yo-ho"
+    var n = [[392,1],[392,.5],[392,.5],[392,1],[523,1],[659,1],[659,1],[587,2],[494,1],[392,3]], b = 0.28, at = t;
+    n.forEach(function (x) { tone(x[0], at, x[1] * b + 0.2, "square", 0.12); tone(x[0] / 2, at, x[1] * b + 0.2, "triangle", 0.3); at += x[1] * b; });
+  }
+
+  function happyBirthday(t) {          // "Happy Birthday to You" (public domain)
+    var G4 = 392, A4 = 440, B4 = 494, C5 = 523, D5 = 587, E5 = 659, F5 = 698, G5 = 784;
+    var tune = [[G4,.75],[G4,.25],[A4,1],[G4,1],[C5,1],[B4,2],
+                [G4,.75],[G4,.25],[A4,1],[G4,1],[D5,1],[C5,2],
+                [G4,.75],[G4,.25],[G5,1],[E5,1],[C5,1],[B4,1],[A4,2],
+                [F5,.75],[F5,.25],[E5,1],[C5,1],[D5,1],[C5,3]];
+    var beat = 0.36, at = t;
+    tune.forEach(function (n) {
+      tone(n[0], at, n[1] * beat + 0.2, "triangle", 0.45);
+      tone(n[0] * 2, at, 0.15, "sine", 0.12);            // little bell on top
+      at += n[1] * beat;
+    });
+  }
+
+  // Birthdays from config.json "birthdays": whose is today? (preview: ?theme=birthday&name=Sam)
+  function birthdayTheme(d, preview) {
+    var list = (CFG && CFG.birthdays) || [], md = ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+    var people = list.filter(function (b) { return b.date.slice(5) === md; });
+    if (!people.length && preview) {
+      var want = decodeURIComponent((location.search.match(/[?&]name=([^&]+)/) || [])[1] || "").toLowerCase();
+      people = list.filter(function (b) { return b.name.toLowerCase() === want; });
+      if (!people.length && list.length) people = [list[0]];
+      if (!people.length) people = [{ name: "you", date: "" }];
+    }
+    if (!people.length) return null;
+    var names = people.map(function (b) { return b.name; });
+    var who = names.length > 1 ? names.slice(0, -1).join(", ") + " & " + names[names.length - 1] : names[0];
+    var ages = people.map(function (b) {
+      var y = parseInt(b.date.slice(0, 4), 10);
+      return y ? b.name + " is " + (d.getFullYear() - y) + " today" : "";
+    }).filter(Boolean);
+    return { name: "birthday", fx: "party", photos: true, chime: happyBirthday, names: names,
+             door: "🎂  Happy Birthday " + who + "! Someone's at the door",
+             line: function () { return "🎂 Happy Birthday " + who + "!" + (ages.length ? "  🎈 " + ages.join(", ") : ""); } };
+  }
+
+  var THEMES = [
+    { name: "mayfourth", fx: "sabers", photos: true, chime: saberSound,
+      door: "✨  May the 4th be with you – someone's at the door",
+      match: function (d) { return d.getMonth() === 4 && d.getDate() === 4; },
+      line: function () { return "✨ May the 4th be with you"; } },
+    { name: "christmas", fx: "snow", photos: true, chime: jingleBells,
+      door: "🎄  Ho ho ho – someone's at the door!",
+      match: function (d) { return d.getMonth() === 11; },
+      line: function (d) {
+        var today = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+        var days = Math.round((new Date(d.getFullYear(), 11, 25) - today) / 864e5);
+        if (days > 1) return "🎄 " + days + " sleeps until Christmas";
+        if (days === 1) return "🎄 Christmas Eve – Santa's on his way!";
+        if (days === 0) return "🎄 Merry Christmas!";
+        if (days === -1) return "🎄 Happy Boxing Day";
+        return "🎄 Merry Christmas & Happy New Year";
+      } },
+    { name: "newyear", fx: "fireworks", photos: true, chime: sparkleTune,
+      door: "🎆  Happy New Year – someone's at the door!",
+      match: function (d) { return d.getMonth() === 0 && d.getDate() === 1; },
+      line: function (d) { return "🎆 Happy New Year " + d.getFullYear() + "!"; } },
+    { name: "valentines", fx: "hearts", photos: true, chime: sparkleTune,
+      door: "💝  Someone's at the door",
+      match: function (d) { return d.getMonth() === 1 && d.getDate() === 14; },
+      line: function () { return "💝 Happy Valentine's Day"; } },
+    { name: "easter", fx: "easter", photos: true, chime: sparkleTune,
+      door: "🐣  Someone's at the door",
+      match: function (d) { return sameDay(d, easterSunday(d.getFullYear())); },
+      line: function () { return "🐣 Happy Easter"; } },
+    { name: "halloween", fx: "spooky", photos: true, chime: spookyTune,
+      door: "🎃  Trick or treat! Someone's at the door",
+      match: function (d) { return d.getMonth() === 9 && d.getDate() === 31; },
+      line: function () { return "🎃 Happy Halloween"; } },
+    { name: "bonfire", fx: "fireworks", photos: true, chime: sparkleTune,
+      door: "🎆  Someone's at the door",
+      match: function (d) { return d.getMonth() === 10 && d.getDate() === 5; },
+      line: function () { return "🎆 Remember, remember the 5th of November"; } },
+    { name: "pancakeday", fx: "pancakes", photos: true, chime: flipTune,
+      door: "🥞  Someone's at the door – pancakes ready?",
+      match: function (d) { return sameDay(d, addDays(easterSunday(d.getFullYear()), -47)); },
+      line: function () { return "🥞 Happy Pancake Day – flip flip hooray!"; } },
+    { name: "stpatricks", fx: "shamrocks", photos: true, chime: jigTune,
+      door: "☘️  Someone's at the door",
+      match: function (d) { return d.getMonth() === 2 && d.getDate() === 17; },
+      line: function () { return "☘️ Happy St Patrick's Day"; } },
+    { name: "mothersday", fx: "flowers", photos: true, chime: sparkleTune,
+      door: "💐  Someone's at the door",
+      match: function (d) { return sameDay(d, addDays(easterSunday(d.getFullYear()), -21)); },   // Mothering Sunday (UK)
+      line: function () { return "💐 Happy Mother's Day"; } },
+    { name: "fathersday", fx: "dadstuff", photos: true, chime: sparkleTune,
+      door: "🏆  Someone's at the door",
+      match: function (d) { return d.getMonth() === 5 && d.getDay() === 0 && d.getDate() >= 15 && d.getDate() <= 21; },  // 3rd Sunday of June
+      line: function () { return "🏆 Happy Father's Day"; } },
+    { name: "pirateday", fx: "pirates", photos: false, chime: shantyTune,
+      door: "☠️  Ahoy! Someone be at the door",
+      match: function (d) { return d.getMonth() === 8 && d.getDate() === 19; },
+      line: function () { return "🦜 Arrr! It be Talk Like a Pirate Day"; } },
+    { name: "remembrance", fx: "poppies", photos: false,
+      match: function (d) { return d.getMonth() === 10 && d.getDate() === 11; },
+      line: function () { return "Remembrance Day – Lest we forget"; } },
+    { name: "snowday", fx: "snow", photos: false,                // only when the weather says it's snowing
+      match: function () { return snowingNow; },
+      line: function () { return "❄️ It's snowing!"; } }
+  ];
+  function addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+
+  function applyTheme() {
+    var d = new Date();
+    themeDay = d.getDate();
+    var forced = (location.search.match(/[?&]theme=([a-z]+)/) || [])[1] || (CFG && CFG.theme) || "auto";
+    var t = null;
+    if (forced === "auto") t = birthdayTheme(d, false);        // a birthday beats any other theme that day
+    else if (forced === "birthday") t = birthdayTheme(d, true);
+    if (!t && forced !== "off") {
+      THEMES.forEach(function (th) {
+        if (forced === "auto" ? th.match(d) : th.name === forced) t = t || th;
+      });
+    }
+    THEME = t;
+    document.body.className = (document.body.className.replace(/\btheme-\w+/g, "").trim() + (t ? " theme-" + t.name : "")).trim();
+    $("themeLine").textContent = t ? t.line(d) : "";
+    $("themeLine").className = t ? "on" : "";
+    fxStart(t ? t.fx : null);
+    loadCharacters(t ? t.name : null);
+  }
+
+  /* Characters that peek in now and then during a theme.
+     Your own pictures go in static/characters/<theme>/ (e.g. static/characters/christmas/buddy.png);
+     PNGs with a see-through background look best. A file with "grinch" in its name tiptoes along the bottom.
+     At Christmas, with no pictures, a little elf 🧝 peeks up instead. */
+  var chars = { theme: null, list: [], timer: 0, el: null, turn: 0 };
+  function loadCharacters(name) {
+    if (name === chars.theme) return;
+    chars.theme = name; chars.list = []; clearTimeout(chars.timer);
+    if (!name) return;
+    chars.timer = setTimeout(peek, /[?&]theme=/.test(location.search) ? 3000 : 20000);
+  }
+  function peek() {
+    clearTimeout(chars.timer);
+    var theme = chars.theme;
+    if (!theme) return;
+    chars.timer = setTimeout(peek, rnd(60, 120) * 1000);          // every 1–2 minutes
+    if (fullCam || nightActive() || document.visibilityState === "hidden") return;
+    // Ask for the pictures each time, so new or swapped ones show up without reloading the screen
+    getJSON("/api/characters/" + theme, function (err, files) {
+      if (theme !== chars.theme) return;
+      var list = (!err && files && files.length) ? files : (theme === "christmas" ? ["🧝"] : []);
+      var only = decodeURIComponent((location.search.match(/[?&]char=([^&]+)/) || [])[1] || "").toLowerCase();
+      if (only) list = list.filter(function (f) { return f.toLowerCase().indexOf(only) === 0; });   // preview one: &char=buddy
+      if (!list.length) return;
+      showCharacter(list[chars.turn++ % list.length]);              // take turns: Buddy, Grinch, Buddy…
+    });
+  }
+  function showCharacter(pick) {
+    var pw = $("photos").clientWidth || window.innerWidth, H = window.innerHeight;
+    var el = pick.length <= 4 && !/\./.test(pick) ? document.createElement("div") : document.createElement("img");
+    if (el.tagName === "DIV") { el.textContent = pick; el.style.fontSize = Math.round(H * 0.2) + "px"; el.style.lineHeight = "1"; }
+    else { el.src = "/characters/" + chars.theme + "/" + encodeURIComponent(pick); el.style.height = Math.round(H * 0.38) + "px"; }
+    el.style.cssText += ";position:fixed;z-index:5;pointer-events:none;bottom:0;filter:drop-shadow(0 4px 10px rgba(0,0,0,.5))";
+    if (chars.el && chars.el.parentNode) chars.el.parentNode.remove();   // its box
+    chars.el = el;
+    if (/grinch/i.test(pick)) { el.style.height = Math.round(H * 0.42) + "px"; sneakWalk(el, pw); return; }
+    // everyone else pops up from the bottom of the photo, looks around, and drops back down
+    var box = document.createElement("div");      // keeps them over the photo, not the cameras
+    box.style.cssText = "position:fixed;left:0;bottom:0;top:0;width:" + pw + "px;overflow:hidden;z-index:5;pointer-events:none";
+    var guessW = H * 0.38;                          // pictures are roughly as wide as they are tall
+    el.style.position = "absolute"; el.style.transition = "transform 1.2s ease-in-out";
+    el.style.left = Math.round(rnd(pw * 0.3, Math.max(pw * 0.3, pw - guessW - 12))) + "px"; el.style.transform = "translateY(110%)";
+    box.appendChild(el); document.body.appendChild(box);
+    setTimeout(function () { el.style.transform = "translateY(8%)"; }, 300);
+    setTimeout(function () { el.style.transform = "translateY(110%)"; }, 7000);
+    setTimeout(function () { box.remove(); if (chars.el === el) chars.el = null; }, 8600);
+  }
+  // Tiptoes right across the bottom of the photo (or back the other way, mirrored), creeping and bobbing
+  function sneakWalk(el, pw) {
+    var right = Math.random() < 0.6, secs = rnd(14, 18), t0 = 0;
+    var box = document.createElement("div");      // keeps him over the photo, not the cameras
+    box.style.cssText = "position:fixed;left:0;bottom:0;top:0;width:" + pw + "px;overflow:hidden;z-index:5;pointer-events:none";
+    el.style.position = "absolute"; el.style.left = "0"; el.style.visibility = "hidden";
+    box.appendChild(el); document.body.appendChild(box);
+    function step(now) {
+      if (chars.el !== el) { box.remove(); return; }
+      var w = el.offsetWidth || 200;
+      if (!t0) { t0 = now; el.style.visibility = "visible"; }
+      var f = (now - t0) / 1000 / secs;
+      if (f >= 1 || fullCam) { box.remove(); chars.el = null; return; }
+      var x = right ? -w + f * (pw + w) : pw - f * (pw + w);
+      var s = (now - t0) / 1000 * 2.2 * Math.PI;                      // about one tiptoe step a second
+      var bob = -Math.abs(Math.sin(s)) * 14, tilt = Math.sin(s) * 5;
+      if (f > 0.42 && f < 0.52) { bob = -4; tilt = -3; }                // stops halfway to look around… sneaky
+      el.style.transform = "translate(" + x.toFixed(1) + "px," + (bob + 6).toFixed(1) + "px) rotate(" + tilt.toFixed(1) + "deg)" + (right ? "" : " scaleX(-1)");
+      requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  /* Decorations drawn on a see-through layer over the dashboard (paused at night and in full screen) */
+  var fx = { kind: null, parts: [], raf: 0, last: 0, sprites: {}, nextBurst: 0 };
+  function sprite(ch, size) {
+    var key = ch + size;
+    if (fx.sprites[key]) return fx.sprites[key];
+    var c = document.createElement("canvas"); c.width = c.height = size * 1.4;
+    var g = c.getContext("2d"); g.font = size + "px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(ch, c.width / 2, c.height / 2);
+    return (fx.sprites[key] = c);
+  }
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function fxStart(kind) {
+    var cv = $("fx");
+    if (kind === fx.kind) return;
+    fx.kind = kind; fx.parts = [];
+    cancelAnimationFrame(fx.raf);
+    cv.width = window.innerWidth; cv.height = window.innerHeight;
+    cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
+    if (!kind) return;
+    var W = cv.width, H = cv.height, i;
+    if (kind === "snow") for (i = 0; i < 70; i++) fx.parts.push({ x: rnd(0, W), y: rnd(-H, H), r: rnd(1, 3.4), v: rnd(0.4, 1.3), p: rnd(0, 6) });
+    if (kind === "spooky") {
+      for (i = 0; i < 6; i++) fx.parts.push({ t: "bat", x: rnd(-W, W), y: rnd(20, H * 0.6), v: rnd(1.2, 2.6), p: rnd(0, 6), s: rnd(26, 40) });
+      for (i = 0; i < 3; i++) fx.parts.push({ t: "ghost", x: rnd(0, W * 0.6), y: rnd(H * 0.3, H), v: rnd(0.25, 0.5), p: rnd(0, 6) });
+    }
+    if (kind === "hearts") for (i = 0; i < 16; i++) fx.parts.push({ ch: "💗", x: rnd(0, W), y: rnd(0, H * 1.5), v: -rnd(0.4, 0.9), p: rnd(0, 6), s: rnd(18, 34) });
+    if (kind === "easter") for (i = 0; i < 16; i++) fx.parts.push({ ch: ["🐣", "🌷", "🥚", "🐰"][i % 4], x: rnd(0, W), y: rnd(-H * 0.3, H), v: rnd(0.4, 0.8), p: rnd(0, 6), s: rnd(22, 34) });
+    if (kind === "shamrocks") for (i = 0; i < 18; i++) fx.parts.push({ ch: ["☘️", "🍀", "☘️", "🌈"][i % 4], x: rnd(0, W), y: rnd(-H * 0.3, H), v: rnd(0.4, 0.9), p: rnd(0, 6), s: rnd(20, 32) });
+    if (kind === "flowers") for (i = 0; i < 18; i++) fx.parts.push({ ch: ["🌸", "🌷", "💐", "🌼"][i % 4], x: rnd(0, W), y: rnd(-H * 0.3, H), v: rnd(0.35, 0.75), p: rnd(0, 6), s: rnd(20, 32) });
+    if (kind === "dadstuff") for (i = 0; i < 14; i++) fx.parts.push({ ch: ["🏆", "⭐", "👔", "🍺"][i % 4], x: rnd(0, W), y: rnd(-H * 0.3, H), v: rnd(0.4, 0.8), p: rnd(0, 6), s: rnd(20, 32) });
+    if (kind === "pirates") {
+      for (i = 0; i < 12; i++) fx.parts.push({ ch: ["⚓", "🦜", "💰", "🗺️"][i % 4], x: rnd(0, W), y: rnd(-H * 0.3, H), v: rnd(0.4, 0.8), p: rnd(0, 6), s: rnd(20, 30) });
+      fx.parts.push({ t: "ship", x: rnd(40, ($("photos").clientWidth || W) * 0.5), p: 0 });
+    }
+    if (kind === "pancakes") for (i = 0; i < 4; i++) fx.parts.push(newPancake(W, H, i * 1.3));
+    if (kind === "poppies") for (i = 0; i < 9; i++) fx.parts.push({ t: "poppy", x: rnd(0, W), y: rnd(-H, H), v: rnd(0.25, 0.5), p: rnd(0, 6), r: rnd(9, 15) });
+    if (kind === "party") {
+      var BAL = ["#ff4d6d", "#ffb703", "#4cc9f0", "#80ed99", "#c77dff", "#ff8fab"];
+      for (i = 0; i < 9; i++) fx.parts.push({ t: "balloon", x: rnd(0, W * 0.6), y: rnd(H * 0.2, H * 1.6), v: rnd(0.5, 1.0), p: rnd(0, 6), r: rnd(22, 32), col: BAL[i % BAL.length] });
+      for (i = 0; i < 60; i++) fx.parts.push({ t: "confetti", x: rnd(0, W), y: rnd(-H, H), v: rnd(0.8, 1.8), p: rnd(0, 6), s: rnd(5, 9), col: BAL[i % BAL.length] });
+    }
+    if (kind === "sabers") {
+      for (i = 0; i < 70; i++) fx.parts.push({ t: "star", x: rnd(0, W), y: rnd(0, H), r: rnd(0.5, 1.6), p: rnd(0, 6) });
+      for (i = 0; i < 3; i++) fx.parts.push(newSaber(W, H, i * 2.5));
+    }
+    fx.raf = requestAnimationFrame(fxFrame);
+  }
+  // A pancake tossed up from a pan near the bottom of the photo, flipping as it goes
+  function newPancake(W, H, delay) {
+    var pw = $("photos").clientWidth || W;
+    return { t: "pancake", x0: rnd(pw * 0.1, pw * 0.85), born: performance.now() / 1000 + (delay || 0),
+             up: rnd(H * 0.35, H * 0.6), dur: rnd(1.8, 2.6), flips: Math.round(rnd(1, 3)), H: H };
+  }
+  function drawPancake(g, p, t) {
+    var age = t - p.born, panY = p.H - 40;
+    if (age < 0) return;
+    var f = Math.min(1, age / p.dur), y = panY - p.up * 4 * f * (1 - f);       // up and back down
+    g.drawImage(sprite("🍳", 40), p.x0 - 28, panY - 10);                       // the pan
+    g.save(); g.translate(p.x0, y);
+    g.scale(1, Math.cos(f * Math.PI * 2 * p.flips));                           // flipping
+    g.drawImage(sprite("🥞", 34), -24, -24); g.restore();
+  }
+  function drawPoppy(g, p) {
+    g.save(); g.translate(p.x, p.y); g.rotate(p.rot || 0);
+    g.fillStyle = "#c8102e"; g.globalAlpha = 0.9;
+    for (var k = 0; k < 4; k++) {
+      var a = k * Math.PI / 2;
+      g.beginPath(); g.arc(Math.cos(a) * p.r * 0.55, Math.sin(a) * p.r * 0.55, p.r * 0.65, 0, 6.283); g.fill();
+    }
+    g.fillStyle = "#111"; g.beginPath(); g.arc(0, 0, p.r * 0.3, 0, 6.283); g.fill();
+    g.restore(); g.globalAlpha = 1;
+  }
+  // A lightsaber that ignites, swings gently, then switches off and comes back somewhere else
+  var SABER_COLOURS = ["#3fa9ff", "#39ff6a", "#ff3b3b", "#b25cff", "#3fa9ff", "#39ff6a"];
+  function newSaber(W, H, delay) {
+    var pw = $("photos").clientWidth || W;
+    return { t: "saber", x: rnd(pw * 0.15, pw * 0.85), y: rnd(H * 0.35, H * 0.8), base: rnd(-2.6, -0.5),
+             swing: rnd(0.15, 0.45), p: rnd(0, 6), len: rnd(H * 0.22, H * 0.34),
+             col: SABER_COLOURS[Math.floor(rnd(0, SABER_COLOURS.length))],
+             born: performance.now() / 1000 + (delay || 0), life: rnd(7, 11) };
+  }
+  function drawSaber(g, s, t) {
+    var age = t - s.born;
+    if (age < 0) return;
+    var ext = Math.min(1, age / 0.5);                                   // ignite
+    if (age > s.life - 0.5) ext = Math.max(0, (s.life - age) / 0.5);   // retract
+    var a = s.base + Math.sin(t * 0.9 + s.p) * s.swing;
+    var ex = s.x + Math.cos(a) * s.len * ext, ey = s.y + Math.sin(a) * s.len * ext;
+    var hx = s.x - Math.cos(a) * 26, hy = s.y - Math.sin(a) * 26;
+    g.lineCap = "round";
+    if (ext > 0) {
+      g.shadowColor = s.col; g.shadowBlur = 22;
+      g.strokeStyle = s.col; g.lineWidth = 9; g.globalAlpha = 0.7 + 0.08 * Math.sin(t * 40);  // flicker
+      g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(ex, ey); g.stroke();
+      g.shadowBlur = 0; g.globalAlpha = 1;
+      g.strokeStyle = "#ffffff"; g.lineWidth = 3.5;                     // white-hot core
+      g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(ex, ey); g.stroke();
+    }
+    g.strokeStyle = "#9aa0a6"; g.lineWidth = 8; g.lineCap = "butt";     // hilt
+    g.beginPath(); g.moveTo(hx, hy); g.lineTo(s.x, s.y); g.stroke();
+    g.strokeStyle = "#3b3f44"; g.lineWidth = 9;
+    g.beginPath(); g.moveTo(hx + (s.x - hx) * 0.35, hy + (s.y - hy) * 0.35); g.lineTo(hx + (s.x - hx) * 0.5, hy + (s.y - hy) * 0.5); g.stroke();
+  }
+
+  function fxFrame(now) {
+    fx.raf = requestAnimationFrame(fxFrame);
+    if (now - fx.last < 33) return;      // ~30 frames a second is plenty
+    fx.last = now;
+    var cv = $("fx"), g = cv.getContext("2d");
+    if (cv.width !== window.innerWidth || cv.height !== window.innerHeight) { cv.width = window.innerWidth; cv.height = window.innerHeight; }
+    var W = cv.width, H = cv.height;
+    g.clearRect(0, 0, W, H);
+    if (fullCam || nightActive() || document.visibilityState === "hidden") return;
+    var t = now / 1000;
+    fx.parts.forEach(function (p) {
+      if (fx.kind === "snow") {
+        p.y += p.v; p.x += Math.sin(t + p.p) * 0.4;
+        if (p.y > H + 5) { p.y = -5; p.x = rnd(0, W); }
+        g.fillStyle = "rgba(255,255,255," + (0.45 + p.r / 8) + ")";
+        g.beginPath(); g.arc(p.x, p.y, p.r, 0, 6.283); g.fill();
+      } else if (p.t === "bat") {
+        p.x += p.v; p.y += Math.sin(t * 2 + p.p) * 0.8;
+        if (p.x > W + 60) { p.x = -60 - rnd(0, W / 2); p.y = rnd(20, H * 0.6); }
+        var sp = sprite("🦇", p.s), flap = 0.55 + 0.45 * Math.abs(Math.sin(t * 9 + p.p));
+        g.drawImage(sp, p.x, p.y, sp.width, sp.height * flap);
+      } else if (p.t === "ghost") {
+        p.y -= p.v; p.x += Math.sin(t + p.p) * 0.5;
+        if (p.y < -60) { p.y = H + 40; p.x = rnd(0, W * 0.6); }
+        g.globalAlpha = 0.35 + 0.25 * Math.sin(t + p.p);
+        g.drawImage(sprite("👻", 36), p.x, p.y); g.globalAlpha = 1;
+      } else if (p.ch) {
+        p.y += p.v; p.x += Math.sin(t + p.p) * 0.5;
+        if (p.v < 0 && p.y < -50) { p.y = H + 40; p.x = rnd(0, W); }
+        if (p.v > 0 && p.y > H + 50) { p.y = -40; p.x = rnd(0, W); }
+        g.globalAlpha = 0.8; g.drawImage(sprite(p.ch, p.s), p.x, p.y); g.globalAlpha = 1;
+      }
+    });
+    if (fx.kind === "party") {
+      fx.parts.forEach(function (p) {
+        if (p.t === "balloon") {
+          p.y -= p.v; p.x += Math.sin(t * 0.8 + p.p) * 0.4;
+          if (p.y < -p.r * 4) { p.y = H + p.r * 2; p.x = rnd(0, W * 0.6); }
+          g.strokeStyle = "rgba(255,255,255,.6)"; g.lineWidth = 1.2;                  // string
+          g.beginPath(); g.moveTo(p.x, p.y + p.r * 1.2);
+          g.quadraticCurveTo(p.x + Math.sin(t * 2 + p.p) * 8, p.y + p.r * 2.2, p.x, p.y + p.r * 3.2); g.stroke();
+          g.fillStyle = p.col; g.globalAlpha = 0.9;
+          g.beginPath(); g.ellipse(p.x, p.y, p.r * 0.85, p.r * 1.1, 0, 0, 6.283); g.fill();
+          g.beginPath(); g.moveTo(p.x - 4, p.y + p.r * 1.2); g.lineTo(p.x + 4, p.y + p.r * 1.2); g.lineTo(p.x, p.y + p.r * 1.05); g.fill();
+          g.fillStyle = "rgba(255,255,255,.45)";                                       // shine
+          g.beginPath(); g.ellipse(p.x - p.r * 0.3, p.y - p.r * 0.4, p.r * 0.15, p.r * 0.28, -0.5, 0, 6.283); g.fill();
+          g.globalAlpha = 1;
+        } else if (p.t === "confetti") {
+          p.y += p.v; p.x += Math.sin(t * 1.5 + p.p) * 0.7;
+          if (p.y > H + 10) { p.y = -10; p.x = rnd(0, W); }
+          g.save(); g.translate(p.x, p.y); g.rotate(t * 3 + p.p);
+          g.fillStyle = p.col; g.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2 * Math.abs(Math.sin(t * 4 + p.p)) + 1);
+          g.restore();
+        }
+      });
+    }
+    if (fx.kind === "sabers") {
+      fx.parts.forEach(function (p, i) {
+        if (p.t === "star") {
+          g.fillStyle = "rgba(255,255,255," + (0.35 + 0.35 * Math.sin(t * 1.5 + p.p)) + ")";
+          g.beginPath(); g.arc(p.x, p.y, p.r, 0, 6.283); g.fill();
+        } else if (p.t === "saber") {
+          if (t - p.born > p.life) fx.parts[i] = newSaber(W, H, rnd(0.5, 2.5));
+          else drawSaber(g, p, t);
+        }
+      });
+    }
+    if (fx.kind === "pancakes") {
+      fx.parts.forEach(function (p, i) {
+        if (t - p.born > p.dur + 0.6) fx.parts[i] = newPancake(W, H, rnd(0.3, 2));
+        else drawPancake(g, p, t);
+      });
+    }
+    if (fx.kind === "poppies") {
+      fx.parts.forEach(function (p) {
+        p.y += p.v; p.x += Math.sin(t * 0.7 + p.p) * 0.4; p.rot = Math.sin(t * 0.5 + p.p) * 0.6;
+        if (p.y > H + 20) { p.y = -20; p.x = rnd(0, W); }
+        drawPoppy(g, p);
+      });
+    }
+    if (fx.kind === "pirates") {           // a little ship bobbing along the bottom of the photo
+      fx.parts.forEach(function (p) {
+        if (p.t !== "ship") return;
+        var pw = $("photos").clientWidth || W;
+        p.x += 0.6; if (p.x > pw + 60) p.x = -80;
+        var bob = Math.sin(t * 2) * 4;
+        g.save(); g.translate(p.x, H - 70 + bob); g.rotate(Math.sin(t * 2) * 0.06);
+        g.drawImage(sprite("⛵", 48), -34, -34); g.restore();
+        g.fillStyle = "rgba(70,140,220,.35)";                                  // waves
+        for (var wx = 0; wx < pw; wx += 30) { g.beginPath(); g.arc(wx + (t * 20) % 30, H - 22 + Math.sin(t * 2 + wx) * 2, 16, Math.PI, 0); g.fill(); }
+      });
+    }
+    if (fx.kind === "snow" && THEME && THEME.name === "christmas") {   // Santa's sleigh flies over now and then
+      var cyc = 45, ph = (t % cyc) / 8;                                  // crosses in 8s, every 45s
+      if (ph < 1) {
+        var pw2 = $("photos").clientWidth || W, sx = pw2 + 60 - ph * (pw2 + 260), sy = H * 0.18 + Math.sin(ph * 6) * 14;
+        g.drawImage(sprite("🦌", 30), sx, sy); g.drawImage(sprite("🦌", 30), sx + 36, sy + 4);
+        g.drawImage(sprite("🛷", 34), sx + 80, sy + 6); g.drawImage(sprite("🎅", 28), sx + 84, sy - 8);
+      }
+    }
+    if (fx.kind === "spooky") {            // pumpkins along the bottom of the photo
+      var pw = $("photos").clientWidth, pump = sprite("🎃", 42);
+      [0.55, 0.72, 0.88].forEach(function (f, i) {
+        g.globalAlpha = 0.85 + 0.15 * Math.sin(t * 3 + i * 2);   // flickering candle
+        g.drawImage(pump, pw * f - 30, H - 70);
+      });
+      g.globalAlpha = 1;
+    }
+    if (fx.kind === "fireworks") {
+      if (now > fx.nextBurst) {
+        fx.nextBurst = now + rnd(900, 2200);
+        var bx = rnd(W * 0.1, W * 0.6), by = rnd(H * 0.1, H * 0.45), hue = Math.floor(rnd(0, 360));
+        for (var i = 0; i < 46; i++) {
+          var a = i / 46 * 6.283, sp2 = rnd(1.5, 4);
+          fx.parts.push({ fw: 1, x: bx, y: by, vx: Math.cos(a) * sp2, vy: Math.sin(a) * sp2, life: 1, hue: hue + rnd(-20, 20) });
+        }
+      }
+      fx.parts = fx.parts.filter(function (p) {
+        p.x += p.vx; p.y += p.vy; p.vy += 0.05; p.vx *= 0.985; p.vy *= 0.985; p.life -= 0.016;
+        if (p.life <= 0) return false;
+        g.fillStyle = "hsla(" + p.hue + ",100%,65%," + p.life + ")";
+        g.beginPath(); g.arc(p.x, p.y, 2.2, 0, 6.283); g.fill();
+        return true;
+      });
+    }
+  }
+
+  /* ---------- Start ---------- */
+  function start() {
+    getJSON("/api/config", function (err, cfg) {
+      if (err) { $("photoMsg").textContent = "Can't reach dashboard server – retrying…"; setTimeout(start, 5000); return; }
+      CFG = cfg;
+      document.title = cfg.title;
+      applyTheme();
+      buildCams();
+      refreshAll(); setInterval(refreshAll, cfg.camera_refresh_seconds * 1000);
+      if (cfg.sort_cameras_by_activity !== false) { loadActivity(); setInterval(loadActivity, 2000); }
+      loadBatch(nextPhoto);
+      pollRing();
+      tick();
+      loadWeather(); setInterval(loadWeather, 15 * 60 * 1000);
+      loadCalendar(); setInterval(loadCalendar, 10 * 60 * 1000);
+      loadVisitors(); setInterval(loadVisitors, 60 * 1000);
+      if (!TV_DOORBELL) { loadPlaying(); setInterval(loadPlaying, 10 * 1000); }
+      // Opened from the home-screen icon: already full screen, so no "tap for full screen" tip
+      var asApp = /[?&]app=1\b/.test(location.search) ||
+                  (window.matchMedia && (matchMedia("(display-mode: fullscreen)").matches || matchMedia("(display-mode: standalone)").matches));
+      if (asApp) $("soundTip").className = "hidden";
+      if (TV) {
+        // The TV app allows sound without a tap and is already full screen
+        $("soundTip").className = "hidden";
+        try { var AC = window.AudioContext || window.webkitAudioContext; if (AC) audio = new AC(); } catch (e) {}
+        if (TV_DOORBELL && CFG.doorbell_camera) {
+          setTimeout(chime, 300);
+          openFull(CFG.doorbell_camera, true);
+        }
+      }
+      // Reload when the dashboard is updated or restarted (not while the doorbell view is up)
+      setInterval(function () {
+        getJSON("/api/config", function (err, c) {
+          if (!err && c.version && c.version !== CFG.version && !fullCam && !TV_DOORBELL) location.reload();
+        });
+      }, 2 * 60 * 1000);
+    });
+  }
+  start();
+
+})();
+</script>
+</body>
+</html>

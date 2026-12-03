@@ -1,0 +1,14 @@
+﻿services:
+  portal-dashboard:
+    build: .
+    container_name: portal-dashboard
+    restart: unless-stopped
+    ports:
+      - "8090:8090"
+    volumes:
+      # Writable so the settings page (/settings) can save; earlier versions are kept in ./backups
+      - ./config.json:/app/config.json
+      - ./backups:/app/backups
+      # Mounting these means code/page updates only need a restart, not a rebuild
+      - ./static:/app/static:ro
+      - ./server.py:/app/server.py:ro

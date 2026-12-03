@@ -1,0 +1,18 @@
+# Your real settings contain passwords and API keys - never commit them
+config.json
+
+__pycache__/
+*.pyc
+.venv/
+venv/
+backups/
+
+# Android signing keys and built apps
+*.jks
+*.keystore
+signing/
+*.apk
+
+# Your own character pictures (keep film characters out of the repo)
+static/characters/*/*
+!static/characters/*/.gitkeep

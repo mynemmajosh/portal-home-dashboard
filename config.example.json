@@ -1,0 +1,92 @@
+{
+  "port": 8090,
+  "immich": {
+    "url": "http://192.168.1.10:2283",
+    "api_keys": [
+      "PASTE_IMMICH_API_KEY_HERE",
+      "PASTE_SECOND_PERSONS_API_KEY_HERE_OR_DELETE_THIS_LINE"
+    ],
+    "album_id": "",
+    "favorites_only": false
+  },
+  "frigate": {
+    "url": "https://192.168.1.10:8971",
+    "username": "portal",
+    "password": "PASTE_FRIGATE_PASSWORD_HERE",
+    "cameras": [
+      "Door_bell",
+      "Driveway",
+      "Back"
+    ]
+  },
+  "reolink": {
+    "host": "192.168.1.20",
+    "username": "admin",
+    "password": "PASTE_DOORBELL_PASSWORD_HERE",
+    "channel": 0
+  },
+  "dashboard": {
+    "title": "Home",
+    "doorbell_camera": "Door_bell",
+    "doorbell_stream": "",
+    "slide_seconds": 20,
+    "camera_refresh_seconds": 2,
+    "alert_seconds": 60,
+    "sort_cameras_by_activity": true,
+    "sort_labels": [
+      "person"
+    ],
+    "sort_on_motion": false,
+    "night_start": "23:00",
+    "night_end": "07:00",
+    "calendar_days": 7,
+    "live_on_activity": true,
+    "max_live_tiles": 4,
+    "theme": "auto"
+  },
+  "weather": {
+    "town": "",
+    "country": "GB",
+    "units": "c"
+  },
+  "timezone": "Europe/London",
+  "calendars": [
+    {
+      "name": "Bank holidays",
+      "url": "https://www.gov.uk/bank-holidays/england-and-wales.ics"
+    }
+  ],
+  "birthdays": [
+    {
+      "name": "Alex",
+      "date": "1990-06-01"
+    }
+  ],
+  "ring_token": "",
+  "guest_wifi": {
+    "ssid": "MyGuestWiFi",
+    "password": "change-me",
+    "security": "WPA",
+    "show_minutes": 60
+  },
+  "ptz_tracking": {
+    "enabled": false,
+    "cameras": [
+      "Front_PTZ"
+    ],
+    "speed": 1.6,
+    "return_after": 30,
+    "tilt": false,
+    "home_preset": "",
+    "logins": {
+      "Front_PTZ": {
+        "host": "192.168.1.50",
+        "port": 80,
+        "username": "admin",
+        "password": "camera-password",
+        "channel": 1,
+        "preset": 1
+      }
+    }
+  }
+}

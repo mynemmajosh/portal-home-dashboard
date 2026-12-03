@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard Settings</title>
+<style>
+  :root { --bg:#0b0d10; --panel:#15181d; --line:#262b33; --text:#f3f4f6; --muted:#9aa3ad; --accent:#f5b942;
+          --ok:#3fb950; --bad:#e5484d; --field:#0f1216; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.45 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  header { position:sticky; top:0; z-index:5; background:rgba(11,13,16,.95); border-bottom:1px solid var(--line);
+           padding:14px 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  header h1 { margin:0; font-size:20px; font-weight:600; }
+  header a { color:var(--muted); text-decoration:none; font-size:15px; }
+  main { max-width:760px; margin:0 auto; padding:16px 16px 120px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:16px; }
+  .card h2 { margin:0 0 4px; font-size:18px; }
+  .card p.hint { margin:0 0 14px; color:var(--muted); font-size:14px; }
+  label.f { display:block; margin:12px 0 0; }
+  label.f span { display:block; font-size:14px; color:var(--muted); margin-bottom:5px; }
+  input[type=text], input[type=number], input[type=password], input[type=date], input[type=time], input[type=url], select {
+    width:100%; padding:11px 12px; border-radius:10px; border:1px solid var(--line); background:var(--field);
+    color:var(--text); font-size:16px; }
+  input:focus, select:focus { outline:2px solid var(--accent); outline-offset:0; border-color:transparent; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .check { display:flex; align-items:center; gap:10px; margin-top:12px; cursor:pointer; }
+  .check input { width:20px; height:20px; accent-color:var(--accent); }
+  .list { display:flex; flex-direction:column; gap:8px; margin-top:12px; }
+  .item { display:flex; gap:8px; align-items:center; }
+  .item input[type=text], .item input[type=url], .item input[type=date] { flex:1; min-width:0; }
+  .cam { display:flex; align-items:center; gap:8px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--field); }
+  .cam .name { flex:1; }
+  .cam.off .name { color:var(--muted); text-decoration:line-through; }
+  button { font:inherit; border:0; border-radius:10px; padding:10px 14px; cursor:pointer; background:#262b33; color:var(--text); }
+  button.icon { padding:8px 11px; }
+  button.add { margin-top:10px; background:transparent; border:1px dashed var(--line); color:var(--muted); width:100%; }
+  button.primary { background:var(--accent); color:#111; font-weight:600; }
+  button:disabled { opacity:.5; cursor:default; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+  .chips label { display:flex; align-items:center; gap:6px; padding:6px 10px; border:1px solid var(--line); border-radius:999px; cursor:pointer; }
+  .chips input { accent-color:var(--accent); }
+  .key { font-family:ui-monospace, Consolas, monospace; color:var(--muted); flex:1; }
+  #bar { position:fixed; left:0; right:0; bottom:0; z-index:5; background:rgba(11,13,16,.96); border-top:1px solid var(--line);
+         padding:12px 16px; display:none; }
+  #bar .in { max-width:760px; margin:0 auto; display:flex; align-items:center; gap:12px; }
+  #msg { flex:1; font-size:15px; color:var(--muted); }
+  #msg.bad { color:#ff8a8f; } #msg.ok { color:#7ee0a1; }
+  #bar button.primary { padding:12px 26px; font-size:17px; }
+  .banner { padding:14px 16px; border-radius:12px; margin-bottom:16px; font-size:15px; }
+  .banner.warn { background:#3a2a0c; border:1px solid #7a5a16; }
+  .banner code { background:rgba(0,0,0,.35); padding:2px 6px; border-radius:6px; font-size:13px; word-break:break-all; }
+  #login { max-width:380px; margin:12vh auto 0; text-align:center; }
+  #login input { text-align:center; font-size:28px; letter-spacing:8px; margin:16px 0; }
+  #login .err { color:#ff8a8f; min-height:22px; }
+  .hidden { display:none !important; }
+  @media (max-width:520px) { .row { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header><h1>⚙️ Dashboard settings</h1><a href="/">← Back to dashboard</a></header>
+
+<div id="login" class="card">
+  <h2 id="lTitle">Enter your settings PIN</h2>
+  <p class="hint" id="lHint">The PIN keeps visitors on your Wi-Fi out of the settings.</p>
+  <input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8">
+  <div class="err" id="lErr"></div>
+  <button class="primary" id="lBtn" style="width:100%">Open settings</button>
+</div>
+
+<main id="main" class="hidden">
+  <div class="banner warn hidden" id="roWarn">
+    <b>Settings can't be saved yet</b> – the dashboard's <code>config.json</code> is mounted read-only.
+    Recreate the container without <code>:ro</code> on config.json (see the README), then reload this page.
+  </div>
+
+  <section class="card">
+    <h2>Screen</h2>
+    <p class="hint">Title, timings and night mode.</p>
+    <label class="f"><span>Dashboard name</span><input type="text" id="title" maxlength="40"></label>
+    <div class="row">
+      <label class="f"><span>Each photo shows for (seconds)</span><input type="number" id="slide_seconds" min="5" max="600"></label>
+      <label class="f"><span>Camera pictures refresh every (seconds)</span><input type="number" id="camera_refresh_seconds" min="1" max="60"></label>
+    </div>
+    <div class="row">
+      <label class="f"><span>Night mode starts</span><input type="time" id="night_start"></label>
+      <label class="f"><span>Night mode ends</span><input type="time" id="night_end"></label>
+    </div>
+    <p class="hint" style="margin-top:6px">Clear both times to turn night mode off.</p>
+  </section>
+
+  <section class="card">
+    <h2>Themes</h2>
+    <p class="hint">Christmas all December; Halloween, Bonfire Night, New Year, Valentine's, Easter, May the 4th and birthdays on the day.</p>
+    <label class="f"><span>Seasonal themes</span>
+      <select id="theme"></select></label>
+  </section>
+
+  <section class="card">
+    <h2>Birthdays</h2>
+    <p class="hint">On the day: "Happy Birthday", balloons, a Happy Birthday doorbell and their birthday photos.</p>
+    <div class="list" id="bdays"></div>
+    <button class="add" id="addBday">+ Add a birthday</button>
+  </section>
+
+  <section class="card">
+    <h2>Cameras</h2>
+    <p class="hint">Tick the cameras to show and use the arrows to set their usual order.</p>
+    <div class="list" id="cams"></div>
+    <label class="f"><span>Doorbell camera (pops up when someone rings)</span><select id="doorbell_camera"></select></label>
+    <label class="check"><input type="checkbox" id="sort_cameras_by_activity"> Move cameras to the top when they see…</label>
+    <div class="chips" id="labels"></div>
+    <label class="check"><input type="checkbox" id="sort_on_motion"> …or any motion (trees, rain and headlights count too)</label>
+    <label class="check"><input type="checkbox" id="live_on_activity"> Play those cameras live</label>
+    <label class="f"><span>Most cameras playing live at once</span><input type="number" id="max_live_tiles" min="0" max="10"></label>
+  </section>
+
+  <section class="card">
+    <h2>PTZ cameras follow people</h2>
+    <p class="hint">Cameras that can pan and tilt turn to keep a person in view, then go back to their home position
+      when nobody's been seen for a while. Save the home view as a preset in the camera's own web page (e.g. Preset 1),
+      then enter the camera's login below so the dashboard can send it there.</p>
+    <label class="check"><input type="checkbox" id="pt_on"> Follow people (left and right)</label>
+    <label class="check"><input type="checkbox" id="pt_tilt"> Also follow up and down (can make the view wander on some cameras)</label>
+    <div class="list" id="ptCams"><div class="hint">Checking which cameras can pan and tilt…</div></div>
+    <div class="row">
+      <label class="f"><span>Home position via Frigate (if Frigate lists presets)</span><select id="pt_preset"><option value="">None</option></select></label>
+      <label class="f"><span>Go home after nobody's seen for (seconds)</span><input type="number" id="pt_return" min="5" max="600"></label>
+    </div>
+    <label class="f"><span>How hard it turns (1.6 is normal; lower if it overshoots, higher if it lags)</span>
+      <input type="number" id="pt_speed" min="0.5" max="4" step="0.1"></label>
+  </section>
+
+  <section class="card">
+    <h2>Doorbell</h2>
+    <p class="hint">Your Reolink doorbell. Leave the password blank to keep the current one.</p>
+    <label class="f"><span>How long the doorbell pop-up stays up (seconds)</span><input type="number" id="alert_seconds" min="10" max="600"></label>
+    <div class="row">
+      <label class="f"><span>Doorbell address</span><input type="text" id="rl_host"></label>
+      <label class="f"><span>Channel</span><input type="number" id="rl_channel" min="0" max="16"></label>
+    </div>
+    <div class="row">
+      <label class="f"><span>Username</span><input type="text" id="rl_user" autocomplete="off"></label>
+      <label class="f"><span>Password</span><input type="password" id="rl_pass" autocomplete="new-password"></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Guest Wi-Fi</h2>
+    <p class="hint">After the doorbell rings, the dashboard shows a QR code that joins this Wi-Fi when scanned with a phone camera.
+      Use your <b>guest</b> network. Leave the name blank to turn it off.</p>
+    <div class="row">
+      <label class="f"><span>Wi-Fi name</span><input type="text" id="gw_ssid" maxlength="32" autocomplete="off"></label>
+      <label class="f"><span>Password</span><input type="password" id="gw_pass" maxlength="63" autocomplete="new-password"></label>
+    </div>
+    <div class="row">
+      <label class="f"><span>Security</span><select id="gw_sec"><option value="WPA">WPA / WPA2 / WPA3</option>
+        <option value="WEP">WEP</option><option value="nopass">None (open)</option></select></label>
+      <label class="f"><span>Show the QR code for (minutes after a ring)</span><input type="number" id="gw_min" min="5" max="1440"></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Weather</h2>
+    <div class="row">
+      <label class="f"><span>Town</span><input type="text" id="w_town"></label>
+      <label class="f"><span>Country code</span><input type="text" id="w_country" maxlength="2"></label>
+    </div>
+    <label class="f"><span>Units</span><select id="w_units"><option value="c">°C</option><option value="f">°F</option></select></label>
+  </section>
+
+  <section class="card">
+    <h2>Calendars</h2>
+    <p class="hint">Calendar links ending in .ics (add your council's bin collection calendar here if it has one).</p>
+    <div class="list" id="cals"></div>
+    <button class="add" id="addCal">+ Add a calendar</button>
+  </section>
+
+  <section class="card">
+    <h2>Photos (Immich)</h2>
+    <label class="f"><span>Immich address</span><input type="url" id="im_url"></label>
+    <label class="f"><span>Only this album (album ID, or blank for all photos)</span><input type="text" id="im_album"></label>
+    <label class="check"><input type="checkbox" id="im_fav"> Favourites only</label>
+    <label class="f"><span>API keys (one per person whose photos to show)</span></label>
+    <div class="list" id="keys"></div>
+    <button class="add" id="addKey">+ Add an API key</button>
+  </section>
+
+  <section class="card">
+    <h2>Cameras server (Frigate)</h2>
+    <p class="hint">Leave the password blank to keep the current one.</p>
+    <label class="f"><span>Frigate address</span><input type="url" id="fr_url"></label>
+    <div class="row">
+      <label class="f"><span>Username</span><input type="text" id="fr_user" autocomplete="off"></label>
+      <label class="f"><span>Password</span><input type="password" id="fr_pass" autocomplete="new-password"></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Settings PIN</h2>
+    <label class="f"><span>New PIN (4–8 digits, blank to keep the current one)</span>
+      <input type="password" id="new_pin" inputmode="numeric" maxlength="8" autocomplete="new-password"></label>
+  </section>
+</main>
+
+<div id="bar"><div class="in"><div id="msg">Changes are applied when you save.</div>
+  <button class="primary" id="save">Save</button></div></div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var token = sessionStorageGet("settingsToken");
+  var S = null;                         // settings from the server
+  var THEME_LABELS = { auto: "On – by date (recommended)", off: "Off", christmas: "Always Christmas",
+    newyear: "Always New Year", valentines: "Always Valentine's", easter: "Always Easter",
+    mayfourth: "Always May the 4th", halloween: "Always Halloween", bonfire: "Always Bonfire Night",
+    pancakeday: "Always Pancake Day", stpatricks: "Always St Patrick's", mothersday: "Always Mother's Day",
+    fathersday: "Always Father's Day", pirateday: "Always Pirate Day", remembrance: "Always Remembrance Day",
+    snowday: "Always snow",
+    birthday: "Always birthday (first person on the list)" };
+
+  function sessionStorageGet(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+  function sessionStorageSet(k, v) { try { if (v) sessionStorage.setItem(k, v); else sessionStorage.removeItem(k); } catch (e) {} }
+  function api(method, url, body) {
+    return fetch(url, { method: method, headers: { "Content-Type": "application/json", "X-Settings-Token": token || "" },
+                        body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j._status = r.status; return j; }); });
+  }
+  function el(tag, attrs, kids) {
+    var e = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === "text") e.textContent = attrs[k]; else if (k.slice(0, 2) === "on") e[k] = attrs[k]; else e.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { e.appendChild(c); });
+    return e;
+  }
+  function setMsg(text, cls) { $("msg").textContent = text; $("msg").className = cls || ""; }
+
+  /* ---------- PIN ---------- */
+  function showLogin(status) {
+    $("login").classList.remove("hidden"); $("main").classList.add("hidden"); $("bar").style.display = "none";
+    if (!status.pin_set) {
+      $("lTitle").textContent = "Choose a settings PIN";
+      $("lHint").textContent = "4 to 8 digits. You'll need it each time you open the settings.";
+      $("lBtn").textContent = "Set PIN and open settings";
+      if (!status.writable) $("lErr").textContent = "config.json is read-only – recreate the container without :ro (see the README).";
+    }
+    setTimeout(function () { $("pin").focus(); }, 50);
+  }
+  function login() {
+    $("lErr").textContent = ""; $("lBtn").disabled = true;
+    api("POST", "/api/settings/login", { pin: $("pin").value }).then(function (r) {
+      $("lBtn").disabled = false;
+      if (!r.token) { $("lErr").textContent = r.error || "Couldn't log in"; return; }
+      token = r.token; sessionStorageSet("settingsToken", token); load();
+    }).catch(function () { $("lBtn").disabled = false; $("lErr").textContent = "Can't reach the dashboard server"; });
+  }
+  $("lBtn").onclick = login;
+  $("pin").onkeydown = function (e) { if (e.key === "Enter") login(); };
+
+  /* ---------- Lists ---------- */
+  function bdayRow(b) {
+    var row = el("div", { "class": "item" }, [
+      el("input", { type: "text", placeholder: "Name", value: b.name || "", maxlength: "30" }),
+      el("input", { type: "date", value: b.date || "" }),
+      el("button", { "class": "icon", title: "Remove", text: "✕", onclick: function () { row.remove(); } })]);
+    $("bdays").appendChild(row);
+  }
+  function calRow(c) {
+    var row = el("div", { "class": "item" }, [
+      el("input", { type: "text", placeholder: "Name", value: c.name || "", style: "flex:0 0 32%" }),
+      el("input", { type: "url", placeholder: "https://…/calendar.ics", value: c.url || "" }),
+      el("button", { "class": "icon", title: "Remove", text: "✕", onclick: function () { row.remove(); } })]);
+    $("cals").appendChild(row);
+  }
+  function keyRow(label, keep) {
+    var row = el("div", { "class": "item" });
+    if (keep !== undefined) {
+      row.dataset.keep = keep;
+      row.appendChild(el("div", { "class": "key", text: "Key ending " + label }));
+    } else {
+      row.appendChild(el("input", { type: "password", placeholder: "Paste the new API key", autocomplete: "off" }));
+    }
+    row.appendChild(el("button", { "class": "icon", title: "Remove", text: "✕", onclick: function () { row.remove(); } }));
+    $("keys").appendChild(row);
+  }
+  function camRows(order, all) {
+    var box = $("cams"); box.innerHTML = "";
+    var names = order.concat(all.filter(function (c) { return order.indexOf(c) < 0; }));
+    names.forEach(function (name) {
+      var cb = el("input", { type: "checkbox" }); cb.checked = order.indexOf(name) >= 0;
+      var row = el("div", { "class": "cam" + (cb.checked ? "" : " off") }, [
+        cb, el("div", { "class": "name", text: name.replace(/_/g, " ") }),
+        el("button", { "class": "icon", title: "Move up", text: "▲", onclick: function () {
+          if (row.previousElementSibling) box.insertBefore(row, row.previousElementSibling); } }),
+        el("button", { "class": "icon", title: "Move down", text: "▼", onclick: function () {
+          if (row.nextElementSibling) box.insertBefore(row.nextElementSibling, row); } })]);
+      row.dataset.name = name;
+      cb.onchange = function () { row.className = "cam" + (cb.checked ? "" : " off"); };
+      box.appendChild(row);
+    });
+    var sel = $("doorbell_camera"); sel.innerHTML = "";
+    names.forEach(function (n) { sel.appendChild(el("option", { value: n, text: n.replace(/_/g, " ") })); });
+  }
+
+  /* ---------- Load / fill ---------- */
+  function load() {
+    api("GET", "/api/settings").then(function (r) {
+      if (r._status === 401) { token = null; sessionStorageSet("settingsToken", null);
+        return fetch("/api/settings/status").then(function (x) { return x.json(); }).then(showLogin); }
+      S = r; fill();
+      $("login").classList.add("hidden"); $("main").classList.remove("hidden"); $("bar").style.display = "block";
+    });
+  }
+  function fill() {
+    var d = S.dashboard;
+    $("roWarn").classList.toggle("hidden", S.writable);
+    $("save").disabled = !S.writable;
+    ["title", "slide_seconds", "camera_refresh_seconds", "alert_seconds", "night_start", "night_end", "max_live_tiles"]
+      .forEach(function (k) { $(k).value = d[k] === undefined ? "" : d[k]; });
+    ["sort_cameras_by_activity", "sort_on_motion", "live_on_activity"].forEach(function (k) { $(k).checked = !!d[k]; });
+    var th = $("theme"); th.innerHTML = "";
+    S.themes.forEach(function (t) { th.appendChild(el("option", { value: t, text: THEME_LABELS[t] || t })); });
+    th.value = d.theme || "auto";
+    var lb = $("labels"); lb.innerHTML = "";
+    S.labels.forEach(function (l) {
+      var cb = el("input", { type: "checkbox", value: l }); cb.checked = (d.sort_labels || []).indexOf(l) >= 0;
+      lb.appendChild(el("label", {}, [cb, document.createTextNode(l)]));
+    });
+    camRows(S.cameras, S.frigate_cameras.length ? S.frigate_cameras : S.cameras);
+    $("doorbell_camera").value = d.doorbell_camera;
+    $("bdays").innerHTML = ""; S.birthdays.forEach(bdayRow);
+    $("w_town").value = S.weather.town || ""; $("w_country").value = S.weather.country || ""; $("w_units").value = S.weather.units || "c";
+    $("cals").innerHTML = ""; S.calendars.forEach(calRow);
+    $("im_url").value = S.immich.url; $("im_album").value = S.immich.album_id || ""; $("im_fav").checked = S.immich.favorites_only;
+    $("keys").innerHTML = ""; S.immich.api_keys.forEach(function (k, i) { keyRow(k, i); });
+    $("fr_url").value = S.frigate.url; $("fr_user").value = S.frigate.username;
+    $("fr_pass").value = ""; $("fr_pass").placeholder = S.frigate.has_password ? "•••••• (unchanged)" : "";
+    $("rl_host").value = S.reolink.host; $("rl_user").value = S.reolink.username; $("rl_channel").value = S.reolink.channel;
+    $("rl_pass").value = ""; $("rl_pass").placeholder = S.reolink.has_password ? "•••••• (unchanged)" : "";
+    var pt = S.ptz_tracking || {};
+    $("pt_on").checked = !!pt.enabled; $("pt_tilt").checked = !!pt.tilt; $("pt_return").value = pt.return_after || 30; $("pt_speed").value = pt.speed || 1.6;
+    api("GET", "/api/settings/ptz").then(function (list) {
+      var box = $("ptCams"); box.innerHTML = "";
+      if (!Array.isArray(list) || !list.length) { box.appendChild(el("div", { "class": "hint", text: "No pan/tilt cameras found in Frigate." })); return; }
+      var presets = {};
+      list.forEach(function (p) {
+        var cb = el("input", { type: "checkbox", value: p.camera }); cb.checked = (pt.cameras || []).indexOf(p.camera) >= 0;
+        box.appendChild(el("label", { "class": "check" }, [cb, document.createTextNode(p.camera.replace(/_/g, " "))]));
+        p.presets.forEach(function (n) { presets[n] = true; });
+        // Camera login for going home (Hikvision): address, user, password, channel, preset number
+        var lg = p.login || {};
+        var f = function (ph, val, type, w) { return el("input", { type: type || "text", placeholder: ph, value: val === undefined ? "" : String(val), style: "flex:" + (w || 1) + ";min-width:0" }); };
+        var host = f("Camera address", lg.host, "text", 2), user = f("Username", lg.username, "text", 1.4);
+        var pass = f(lg.has_password ? "•••• (unchanged)" : "Password", "", "password", 1.4);
+        pass.setAttribute("autocomplete", "new-password");
+        var chan = f("Ch", lg.channel || 1, "number", 0.6), pre = f("Preset", lg.preset || 1, "number", 0.7);
+        var btn = el("button", { text: "Go home now", title: "Save first if you changed the login" });
+        var msg = el("div", { "class": "hint", style: "margin:4px 0 0" });
+        btn.onclick = function () {
+          msg.textContent = "Sending…";
+          api("POST", "/api/settings/ptz/home", { camera: p.camera }).then(function (r) {
+            msg.textContent = r.ok ? "✓ Sent " + p.camera + " to its home position" : "✗ " + (r.error || "Didn't work");
+          });
+        };
+        var saveBtn = el("button", { text: "Save current view as home", title: "Aim the camera first (e.g. Frigate's live view arrows)" });
+        saveBtn.onclick = function () {
+          if (!confirm("Save " + p.camera + "'s current view as its home position?")) return;
+          msg.textContent = "Saving…";
+          api("POST", "/api/settings/ptz/home", { camera: p.camera, save: true }).then(function (r) {
+            msg.textContent = r.ok ? "✓ Saved " + p.camera + "'s current view as home" : "✗ " + (r.error || "Didn't work");
+          });
+        };
+        var row = el("div", { "class": "item ptlogin", style: "flex-wrap:wrap;margin:-2px 0 8px 30px" },
+                     [host, user, pass, chan, pre, btn, saveBtn, msg]);
+        row.dataset.camera = p.camera;
+        row.dataset.port = lg.port || 80;
+        box.appendChild(row);
+      });
+      var sel = $("pt_preset"); sel.innerHTML = ""; sel.appendChild(el("option", { value: "", text: "None" }));
+      Object.keys(presets).concat(pt.home_preset && !presets[pt.home_preset] ? [pt.home_preset] : []).forEach(function (n) {
+        sel.appendChild(el("option", { value: n, text: n }));
+      });
+      sel.value = pt.home_preset || "";
+    });
+    var gw = S.guest_wifi || {};
+    $("gw_ssid").value = gw.ssid || ""; $("gw_sec").value = gw.security || "WPA"; $("gw_min").value = gw.show_minutes || 60;
+    $("gw_pass").value = ""; $("gw_pass").placeholder = gw.has_password ? "•••••• (unchanged)" : "";
+    $("new_pin").value = "";
+    if (justSaved) { setMsg("✓ Saved – the dashboards are using the new settings.", "ok"); justSaved = false; }
+    else setMsg("Changes are applied when you save.");
+  }
+  var justSaved = false;
+  $("addBday").onclick = function () { bdayRow({}); };
+  $("addCal").onclick = function () { calRow({}); };
+  $("addKey").onclick = function () { keyRow(); };
+
+  /* ---------- Save ---------- */
+  function collect() {
+    var d = {};
+    ["title", "night_start", "night_end"].forEach(function (k) { d[k] = $(k).value; });
+    ["slide_seconds", "camera_refresh_seconds", "alert_seconds", "max_live_tiles"].forEach(function (k) { d[k] = $(k).value; });
+    ["sort_cameras_by_activity", "sort_on_motion", "live_on_activity"].forEach(function (k) { d[k] = $(k).checked; });
+    d.theme = $("theme").value; d.doorbell_camera = $("doorbell_camera").value;
+    d.sort_labels = Array.prototype.map.call($("labels").querySelectorAll("input:checked"), function (c) { return c.value; });
+    return {
+      dashboard: d,
+      cameras: Array.prototype.filter.call($("cams").children, function (r) { return r.querySelector("input").checked; })
+                 .map(function (r) { return r.dataset.name; }),
+      birthdays: Array.prototype.map.call($("bdays").children, function (r) {
+        var i = r.querySelectorAll("input"); return { name: i[0].value, date: i[1].value }; }),
+      weather: { town: $("w_town").value, country: $("w_country").value, units: $("w_units").value },
+      calendars: Array.prototype.map.call($("cals").children, function (r) {
+        var i = r.querySelectorAll("input"); return { name: i[0].value, url: i[1].value }; }),
+      immich: { url: $("im_url").value, album_id: $("im_album").value, favorites_only: $("im_fav").checked,
+        api_keys: Array.prototype.map.call($("keys").children, function (r) {
+          return r.dataset.keep !== undefined ? { keep: parseInt(r.dataset.keep, 10) } : { value: r.querySelector("input").value.trim() };
+        }).filter(function (k) { return k.keep !== undefined || k.value; }) },
+      frigate: { url: $("fr_url").value, username: $("fr_user").value, password: $("fr_pass").value },
+      ptz_tracking: { enabled: $("pt_on").checked, tilt: $("pt_tilt").checked, home_preset: $("pt_preset").value,
+                      return_after: $("pt_return").value, speed: $("pt_speed").value,
+                      cameras: Array.prototype.map.call($("ptCams").querySelectorAll("label input:checked"), function (c) { return c.value; }),
+                      logins: Array.prototype.map.call($("ptCams").querySelectorAll(".ptlogin"), function (r) {
+                        var i = r.querySelectorAll("input");
+                        return { camera: r.dataset.camera, port: r.dataset.port, host: i[0].value, username: i[1].value,
+                                 password: i[2].value, channel: i[3].value, preset: i[4].value };
+                      }) },
+      guest_wifi: { ssid: $("gw_ssid").value, password: $("gw_pass").value, security: $("gw_sec").value,
+                    show_minutes: $("gw_min").value },
+      reolink: { host: $("rl_host").value, username: $("rl_user").value, password: $("rl_pass").value, channel: $("rl_channel").value },
+      new_pin: $("new_pin").value
+    };
+  }
+  function waitForRestart(started) {
+    // The server restarts to apply the settings; wait until it answers again
+    setTimeout(function () {
+      fetch("/api/settings/status", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function () {
+        if (Date.now() - started < 2500) return waitForRestart(started);
+        $("save").disabled = false;
+        if (collect().new_pin) { token = null; sessionStorageSet("settingsToken", null); }
+        justSaved = true;
+        load();
+      }).catch(function () {
+        if (Date.now() - started > 60000) { setMsg("Saved, but the dashboard hasn't come back yet – check the container.", "bad"); return; }
+        waitForRestart(started);
+      });
+    }, 1500);
+  }
+  $("save").onclick = function () {
+    $("save").disabled = true; setMsg("Saving…");
+    api("POST", "/api/settings", collect()).then(function (r) {
+      if (r._status === 401) { setMsg("Your session ran out – reload the page and enter the PIN again.", "bad"); $("save").disabled = false; return; }
+      if (!r.ok) { setMsg(r.error || "Couldn't save", "bad"); $("save").disabled = false; return; }
+      setMsg("Saved – restarting the dashboard with the new settings…");
+      waitForRestart(Date.now());
+    }).catch(function () { setMsg("Can't reach the dashboard server", "bad"); $("save").disabled = false; });
+  };
+
+  /* ---------- Start ---------- */
+  if (token) load();
+  else fetch("/api/settings/status").then(function (r) { return r.json(); }).then(showLogin)
+    .catch(function () { $("lErr").textContent = "Can't reach the dashboard server"; });
+})();
+</script>
+</body>
+</html>
